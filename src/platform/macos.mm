@@ -462,6 +462,138 @@ static void ApplyBlackoutToAllDisplays() {
     }
 }
 
+// ===== 自定义隐私页（覆盖每块屏，替代纯黑）=====
+// 背景：现有实现用 gamma 表全零把显示器压黑（ApplyBlackoutToAllDisplays），
+// 那属于“物理黑屏”，无法在屏上呈现任何画面。若需要像常见远控软件那样显示
+// 一张“正在远程协助”的隐私页，必须走全屏置顶窗口这一条路：窗口盖住桌面，
+// 但 ignoresMouseEvents=YES 让远程注入的事件穿透，操作不受影响；
+// 本地物理输入仍由 EventTap 屏蔽（见 SetupEventTapOnMainThread）。
+// 传入空路径即回到原来的纯黑模式。
+static std::vector<NSWindow *> g_privacyOverlayWindows;
+static NSString *g_privacyOverlayImagePath = nil;
+
+// 由 Rust 侧调用：path 为隐私页背景图路径，NULL/空串表示不使用隐私页
+extern "C" void MacSetPrivacyOverlayImage(const char *path) {
+    @autoreleasepool {
+        if (path == NULL || strlen(path) == 0) {
+            g_privacyOverlayImagePath = nil;
+            return;
+        }
+        NSString *p = [[NSString alloc] initWithUTF8String:path];
+        if (p != nil && [[NSFileManager defaultManager] fileExistsAtPath:p]) {
+            g_privacyOverlayImagePath = p;
+        } else {
+            NSLog(@"MacSetPrivacyOverlayImage: image not found: %s", path);
+            g_privacyOverlayImagePath = nil;
+        }
+    }
+}
+
+static NSView *BuildPrivacyOverlayContentView(NSRect frame) {
+    @autoreleasepool {
+        NSView *container = [[NSView alloc] initWithFrame:frame];
+        [container setWantsLayer:YES];
+        [[container layer] setBackgroundColor:
+             [[NSColor colorWithCalibratedWhite:0.06 alpha:1.0] CGColor]];
+
+        NSString *imagePath = g_privacyOverlayImagePath;
+        if (imagePath != nil) {
+            NSImage *img = [[NSImage alloc] initWithContentsOfFile:imagePath];
+            if (img != nil) {
+                NSImageView *iv = [[NSImageView alloc] initWithFrame:frame];
+                [iv setImage:img];
+                [iv setImageScaling:NSImageScaleAxesIndependently];
+                [iv setAutoresizingMask:NSViewWidthSizable | NSViewHeightSizable];
+                [container addSubview:iv];
+                return container;
+            }
+        }
+
+        NSTextField *title = [NSTextField labelWithString:@"正在远程协助"];
+        [title setFont:[NSFont systemFontOfSize:26 weight:NSFontWeightMedium]];
+        [title setTextColor:[NSColor colorWithCalibratedWhite:0.86 alpha:1.0]];
+        [title setAlignment:NSTextAlignmentCenter];
+        [title setFrame:NSMakeRect(0, NSMidY(frame) - 14, NSWidth(frame), 32)];
+        [title setAutoresizingMask:
+             NSViewWidthSizable | NSViewMinYMargin | NSViewMaxYMargin];
+        [container addSubview:title];
+
+        NSTextField *hint =
+            [NSTextField labelWithString:@"屏幕内容已隐藏，远程操作结束后自动恢复"];
+        [hint setFont:[NSFont systemFontOfSize:13]];
+        [hint setTextColor:[NSColor colorWithCalibratedWhite:0.52 alpha:1.0]];
+        [hint setAlignment:NSTextAlignmentCenter];
+        [hint setFrame:NSMakeRect(0, NSMidY(frame) - 48, NSWidth(frame), 20)];
+        [hint setAutoresizingMask:
+             NSViewWidthSizable | NSViewMinYMargin | NSViewMaxYMargin];
+        [container addSubview:hint];
+
+        return container;
+    }
+}
+
+// 每块显示器一个无边框置顶窗口。必须在主线程执行（AppKit 约束）。
+static bool ShowPrivacyOverlays() {
+    __block bool ok = false;
+    void (^showBlock)(void) = ^{
+        @autoreleasepool {
+            if (!g_privacyOverlayWindows.empty()) {
+                ok = true;
+                return;
+            }
+            for (NSScreen *screen in [NSScreen screens]) {
+                NSRect f = [screen frame];
+                NSWindow *w = [[NSWindow alloc] initWithContentRect:f
+                                                          styleMask:NSWindowStyleMaskBorderless
+                                                            backing:NSBackingStoreBuffered
+                                                              defer:NO
+                                                             screen:screen];
+                if (w == nil) {
+                    continue;
+                }
+                [w setLevel:CGWindowLevelForKey(kCGMaximumWindowLevelKey)];
+                [w setOpaque:YES];
+                [w setHasShadow:NO];
+                [w setReleasedWhenClosed:NO];
+                // 关键：不吃鼠标事件，远程注入的点击才能落到真实桌面
+                [w setIgnoresMouseEvents:YES];
+                [w setCollectionBehavior:
+                     (NSWindowCollectionBehaviorCanJoinAllSpaces |
+                      NSWindowCollectionBehaviorStationary |
+                      NSWindowCollectionBehaviorFullScreenAuxiliary |
+                      NSWindowCollectionBehaviorIgnoresCycle)];
+                [w setContentView:BuildPrivacyOverlayContentView(f)];
+                [w orderFrontRegardless];
+                g_privacyOverlayWindows.push_back(w);
+            }
+            ok = !g_privacyOverlayWindows.empty();
+        }
+    };
+    if ([NSThread isMainThread]) {
+        showBlock();
+    } else {
+        dispatch_sync(dispatch_get_main_queue(), showBlock);
+    }
+    return ok;
+}
+
+static void HidePrivacyOverlays() {
+    void (^hideBlock)(void) = ^{
+        @autoreleasepool {
+            for (NSWindow *w : g_privacyOverlayWindows) {
+                [w orderOut:nil];
+                [w close];
+            }
+            g_privacyOverlayWindows.clear();
+        }
+    };
+    if ([NSThread isMainThread]) {
+        hideBlock();
+    } else {
+        dispatch_sync(dispatch_get_main_queue(), hideBlock);
+    }
+}
+
 // Helper function to get current timestamp in milliseconds
 static uint64_t GetCurrentTimestampMs() {
     return (uint64_t)(CFAbsoluteTimeGetCurrent() * 1000.0);
@@ -783,7 +915,10 @@ static bool TurnOffPrivacyModeInternal() {
     // 2. Input - restore (tear down EventTap on main thread)
     TeardownEventTapOnMainThread();
 
-    // 3. Gamma - restore using UUID to find current DisplayID
+    // 3. 自定义隐私页 - 收起覆盖窗口（未启用时为空操作）
+    HidePrivacyOverlays();
+
+    // 4. Gamma - restore using UUID to find current DisplayID
     bool restoreSuccess = RestoreAllGammas();
     
     // 4. Fallback: Always call CGDisplayRestoreColorSyncSettings as a safety net
@@ -832,6 +967,18 @@ extern "C" bool MacSetPrivacyMode(bool on) {
 
         // 2. Register display reconfiguration callback to handle hot-plug events
         CGDisplayRegisterReconfigurationCallback(DisplayReconfigurationCallback, NULL);
+
+        // 2.5 自定义隐私页：配置了画面就用置顶窗口覆盖，替代 gamma 黑屏
+        if (g_privacyOverlayImagePath != nil) {
+            if (!ShowPrivacyOverlays()) {
+                NSLog(@"MacSetPrivacyMode: failed to show privacy overlay");
+                CGDisplayRemoveReconfigurationCallback(DisplayReconfigurationCallback, NULL);
+                TeardownEventTapOnMainThread();
+                return false;
+            }
+            g_privacyModeActive = true;
+            return true;
+        }
 
         // 3. Gamma Blackout
         uint32_t count = 0;
