@@ -100,7 +100,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
 
     Widget sectionLabel(String text) => Text(
           text,
-          style: TextStyle(fontSize: 11, color: muted, letterSpacing: 0.2),
+          style: TextStyle(fontSize: 13, color: muted, letterSpacing: 0.2),
         );
 
     // UU 式分类导航：整行可点，图标 15、文字 12.5，横向留白统一。
@@ -113,17 +113,17 @@ class _DesktopHomePageState extends State<DesktopHomePage>
         onTap: onTap,
         borderRadius: BorderRadius.circular(8),
         child: Container(
-          height: 34,
+          height: 38,
           margin: const EdgeInsets.symmetric(horizontal: 6),
           padding: const EdgeInsets.symmetric(horizontal: 10),
           child: Row(
             children: [
-              Icon(icon, size: 15, color: muted),
+              Icon(icon, size: 17, color: muted),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
                   label,
-                  style: TextStyle(fontSize: 12.5, color: textColor),
+                  style: TextStyle(fontSize: 14.5, color: textColor),
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
@@ -140,12 +140,14 @@ class _DesktopHomePageState extends State<DesktopHomePage>
           : (peer.hostname.isNotEmpty ? peer.hostname : peer.id);
       return InkWell(
         onTap: () {
-          // uistyle: 单击改为「选中」，右侧显示设备详情，不再直接发起连接
-          stateGlobal.selectedPeer.value = peer;
+          // uistyle: 单击选中 → 右侧显示设备详情；再点已选中的那台则取消，
+          // 右栏回到「输入对方 ID」的原始形态（这是去掉右上角 × 后的关闭入口）
+          final cur = stateGlobal.selectedPeer.value;
+          stateGlobal.selectedPeer.value = (cur?.id == peer.id) ? null : peer;
         },
         borderRadius: BorderRadius.circular(8),
         child: Obx(() => Container(
-          height: 44,
+          height: 50,
           margin: const EdgeInsets.symmetric(horizontal: 6),
           padding: const EdgeInsets.symmetric(horizontal: 8),
           decoration: BoxDecoration(
@@ -170,7 +172,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: Icon(platformIcon(peer.platform),
-                          size: 13, color: textColor),
+                          size: 15, color: textColor),
                     ),
                     Positioned(
                       right: -1,
@@ -198,13 +200,13 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                   children: [
                     Text(
                       name,
-                      style: TextStyle(fontSize: 12.5, color: textColor),
+                      style: TextStyle(fontSize: 14.5, color: textColor),
                       overflow: TextOverflow.ellipsis,
                     ),
                     const SizedBox(height: 1),
                     Text(
                       peer.id,
-                      style: TextStyle(fontSize: 11, color: muted),
+                      style: TextStyle(fontSize: 13, color: muted),
                       overflow: TextOverflow.ellipsis,
                     ),
                   ],
@@ -220,7 +222,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                     child: Padding(
                       padding: const EdgeInsets.all(3),
                       child: Icon(Icons.open_in_new,
-                          size: 13, color: muted.withOpacity(0.75)),
+                          size: 15, color: muted.withOpacity(0.75)),
                     ),
                   ),
                 ),
@@ -261,7 +263,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
             });
           }
           return Container(
-            width: isIncomingOnly ? 260.0 : 224.0,
+            width: isIncomingOnly ? 284.0 : 248.0,
             color: bg,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -272,7 +274,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                   child: Text(
                     '远程控制',
                     style: TextStyle(
-                      fontSize: 14,
+                      fontSize: 16,
                       fontWeight: FontWeight.w600,
                       color: textColor,
                     ),
@@ -294,7 +296,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                           tooltip: '多机协作（最多 4 台）',
                           padding: EdgeInsets.zero,
                           icon: Icon(Icons.grid_view_rounded,
-                              size: 14, color: muted),
+                              size: 16, color: muted),
                           onSelected: (mode) =>
                               openMultiSessions(model.peers, mode),
                           itemBuilder: (_) => const [
@@ -326,13 +328,13 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                                 Text(
                                   '暂无最近设备',
                                   style:
-                                      TextStyle(fontSize: 12, color: muted),
+                                      TextStyle(fontSize: 14, color: muted),
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
                                   '在右侧输入设备 ID 即可连接',
                                   style: TextStyle(
-                                      fontSize: 11,
+                                      fontSize: 13,
                                       color: muted.withOpacity(0.75)),
                                 ),
                               ],
@@ -405,7 +407,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                                 child: Text(
                                   gFFI.serverModel.serverId.text,
                                   style: TextStyle(
-                                    fontSize: 13,
+                                    fontSize: 15,
                                     color: textColor,
                                     letterSpacing: 0.3,
                                   ),
@@ -418,7 +420,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                       if (!isOutgoingOnly)
                         IconButton(
                           tooltip: '设置',
-                          icon: Icon(Icons.settings, size: 18, color: muted),
+                          icon: Icon(Icons.settings, size: 20, color: muted),
                           padding: const EdgeInsets.all(6),
                           constraints: const BoxConstraints(),
                           onPressed: () {
@@ -474,7 +476,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                         Text(
                           translate("ID"),
                           style: TextStyle(
-                              fontSize: 14,
+                              fontSize: 16,
                               color: Theme.of(context)
                                   .textTheme
                                   .titleLarge
@@ -500,7 +502,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                           contentPadding: EdgeInsets.only(top: 10, bottom: 10),
                         ),
                         style: TextStyle(
-                          fontSize: 22,
+                          fontSize: 25,
                         ),
                       ).workaroundFreezeLinuxMint(),
                     ),
@@ -575,7 +577,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                   AutoSizeText(
                     translate("One-time Password"),
                     style: TextStyle(
-                        fontSize: 14, color: textColor?.withOpacity(0.5)),
+                        fontSize: 16, color: textColor?.withOpacity(0.5)),
                     maxLines: 1,
                   ),
                   Row(
@@ -597,7 +599,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                               contentPadding:
                                   EdgeInsets.only(top: 14, bottom: 10),
                             ),
-                            style: TextStyle(fontSize: 15),
+                            style: TextStyle(fontSize: 17),
                           ).workaroundFreezeLinuxMint(),
                         ),
                       ),
@@ -906,7 +908,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                                 style: TextStyle(
                                     color: Colors.white,
                                     fontWeight: FontWeight.bold,
-                                    fontSize: 15),
+                                    fontSize: 17),
                               ).marginOnly(bottom: 6)),
                             ]
                           : <Widget>[]) +
@@ -918,7 +920,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                                 height: 1.5,
                                 color: Colors.white,
                                 fontWeight: FontWeight.normal,
-                                fontSize: 13),
+                                fontSize: 15),
                           ).marginOnly(bottom: 20)
                       ] +
                       (btnText.isNotEmpty
@@ -952,7 +954,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                                             decoration:
                                                 TextDecoration.underline,
                                             color: Colors.white,
-                                            fontSize: 12),
+                                            fontSize: 14),
                                       )).marginOnly(top: 6)),
                             ]
                           : <Widget>[]))),
@@ -1310,12 +1312,12 @@ void setPasswordDialog({VoidCallback? notEmptyCallback}) async {
             if (statusTip.isNotEmpty)
               Row(
                 children: [
-                  Icon(Icons.info, color: Colors.amber, size: 18)
+                  Icon(Icons.info, color: Colors.amber, size: 20)
                       .marginOnly(right: 6),
                   Expanded(
                       child: Text(
                     statusTip,
-                    style: const TextStyle(fontSize: 13, height: 1.1),
+                    style: const TextStyle(fontSize: 15, height: 1.1),
                   ))
                 ],
               ).marginOnly(top: 6, bottom: 2),
@@ -1419,11 +1421,18 @@ class _GuideBar extends StatefulWidget {
   State<_GuideBar> createState() => _GuideBarState();
 }
 
+/// uistyle: 一项待处理的系统权限/服务。
+class _PermItem {
+  final String label;
+  final VoidCallback onTap;
+  const _PermItem(this.label, this.onTap);
+}
+
 class _GuideBarState extends State<_GuideBar> {
   Timer? _timer;
-  String _title = '';
-  String _action = '';
-  VoidCallback? _onTap;
+  // uistyle: 原版是 else-if 串行，只要屏幕录制没开就永远只提示这一条，
+  // 用户看不到后面还差辅助功能/输入监控/系统服务。这里改成一次列全。
+  List<_PermItem> _items = const [];
 
   @override
   void initState() {
@@ -1439,88 +1448,104 @@ class _GuideBarState extends State<_GuideBar> {
   }
 
   void _refresh() {
-    var title = '';
-    var action = '';
-    VoidCallback? onTap;
+    final items = <_PermItem>[];
     try {
-      if (isMacOS &&
-          !bind.isOutgoingOnly() &&
-          !bind.mainIsCanScreenRecording(prompt: false)) {
-        title = '开启屏幕录制权限';
-        action = '去开启';
-        onTap = () {
-          bind.mainIsCanScreenRecording(prompt: true);
-          // macOS 每个进程只弹一次授权框，之后再点只能靠深链打开设置面板
-          launchUrl(Uri.parse(
-              'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture'));
-        };
-      } else if (isMacOS && !bind.mainIsProcessTrusted(prompt: false)) {
-        title = '开启辅助功能权限';
-        action = '去开启';
-        onTap = () {
-          bind.mainIsProcessTrusted(prompt: true);
-          launchUrl(Uri.parse(
-              'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility'));
-        };
-      } else if (isMacOS && !bind.mainIsCanInputMonitoring(prompt: false)) {
-        title = '开启输入监控权限';
-        action = '去开启';
-        onTap = () {
-          bind.mainIsCanInputMonitoring(prompt: true);
-          launchUrl(Uri.parse(
-              'x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent'));
-        };
-      } else if (!bind.isOutgoingOnly() &&
+      if (isMacOS) {
+        final outgoingOnly = bind.isOutgoingOnly();
+        if (!outgoingOnly && !bind.mainIsCanScreenRecording(prompt: false)) {
+          items.add(_PermItem('屏幕录制', () {
+            bind.mainIsCanScreenRecording(prompt: true);
+            // macOS 每个进程只弹一次授权框，之后再点只能靠深链打开设置面板
+            launchUrl(Uri.parse(
+                'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture'));
+          }));
+        }
+        if (!outgoingOnly && !bind.mainIsProcessTrusted(prompt: false)) {
+          items.add(_PermItem('辅助功能', () {
+            bind.mainIsProcessTrusted(prompt: true);
+            launchUrl(Uri.parse(
+                'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility'));
+          }));
+        }
+        if (!bind.mainIsCanInputMonitoring(prompt: false)) {
+          items.add(_PermItem('输入监控', () {
+            bind.mainIsCanInputMonitoring(prompt: true);
+            launchUrl(Uri.parse(
+                'x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent'));
+          }));
+        }
+      }
+      if (!bind.isOutgoingOnly() &&
           bind.mainIsInstalled() &&
           !bind.mainIsInstalledDaemon(prompt: false)) {
-        title = '安装系统服务，支持开机自启';
-        action = '去安装';
-        onTap = () {
+        items.add(_PermItem('系统服务 · 开机自启', () {
           bind.mainIsInstalledDaemon(prompt: true);
-        };
+        }));
       }
     } catch (e) {
       debugPrint('guide bar check failed: $e');
     }
     if (!mounted) return;
-    if (title != _title || action != _action) {
+    final same = items.length == _items.length &&
+        List.generate(items.length, (i) => items[i].label == _items[i].label)
+            .every((x) => x);
+    if (!same) {
       setState(() {
-        _title = title;
-        _action = action;
-        _onTap = onTap;
+        _items = items;
       });
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_title.isEmpty) return const SizedBox.shrink();
+    if (_items.isEmpty) return const SizedBox.shrink();
     const warn = Color(0xFFD9902B);
-    return InkWell(
-      onTap: _onTap,
-      borderRadius: BorderRadius.circular(8),
-      child: Container(
-        height: 32,
-        padding: const EdgeInsets.only(left: 8, right: 4),
-        decoration: BoxDecoration(
-          color: warn.withOpacity(0.12),
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Row(
-          children: [
-            Icon(Icons.error_outline, size: 13, color: warn),
-            const SizedBox(width: 6),
-            Expanded(
+    final multi = _items.length > 1;
+    return Container(
+      decoration: BoxDecoration(
+        color: warn.withOpacity(0.12),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      padding: EdgeInsets.fromLTRB(9, multi ? 8 : 7, 6, multi ? 5 : 7),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (multi)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 3),
               child: Text(
-                _title,
-                style: TextStyle(fontSize: 11.5, color: warn),
-                overflow: TextOverflow.ellipsis,
+                '需要开启 ${_items.length} 项',
+                style: TextStyle(
+                    fontSize: 14.5, fontWeight: FontWeight.w600, color: warn),
               ),
             ),
-            Text(_action, style: TextStyle(fontSize: 11.5, color: warn)),
-            Icon(Icons.chevron_right, size: 14, color: warn),
-          ],
-        ),
+          for (final it in _items)
+            InkWell(
+              onTap: it.onTap,
+              borderRadius: BorderRadius.circular(6),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 3),
+                child: Row(
+                  children: [
+                    Icon(Icons.radio_button_unchecked, size: 15, color: warn),
+                    const SizedBox(width: 7),
+                    Expanded(
+                      child: Text(
+                        it.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 14.5, color: warn),
+                      ),
+                    ),
+                    Text('去开启',
+                        style: TextStyle(fontSize: 14.5, color: warn)),
+                    Icon(Icons.chevron_right, size: 16, color: warn),
+                  ],
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
