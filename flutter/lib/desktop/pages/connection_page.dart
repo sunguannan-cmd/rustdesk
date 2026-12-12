@@ -703,10 +703,69 @@ class _DeviceDetailPane extends StatefulWidget {
 class _DeviceDetailPaneState extends State<_DeviceDetailPane> {
   late final TextEditingController _pwdCtrl;
 
+  // uistyle: 已保存密码的占位掩码。
+  // Rust 把密码明文存在 peers/<id>.toml 的 PeerConfig 里，但不会回传给 UI
+  // （peer.password 是「共享地址簿密码」，跟这台设备配置里的不是同一个东西）。
+  // 所以只能通过 mainPeerHasPassword 问「存没存过」，存过就填一串星号占位，
+  // 让用户知道这台已经记过了 —— 留空点「进入桌面」Rust 会直接用存的那个。
+  static const _savedMask = '••••••••••••';
+  bool _hasSavedPwd = false;
+  bool _pwdTouched = false; // 用户是否真的动过输入框
+
   @override
   void initState() {
     super.initState();
-    _pwdCtrl = TextEditingController(text: widget.peer.password);
+    _pwdCtrl = TextEditingController();
+    _loadSavedPassword();
+  }
+
+  Future<void> _loadSavedPassword() async {
+    var has = false;
+    try {
+      has = await bind.mainPeerHasPassword(id: widget.peer.id);
+    } catch (e) {
+      debugPrint('mainPeerHasPassword failed: $e');
+    }
+    if (!mounted) return;
+    setState(() {
+      _hasSavedPwd = has;
+      if (has && !_pwdTouched && _pwdCtrl.text.isEmpty) {
+        _pwdCtrl.text = _savedMask;
+      } else if (!has && _pwdCtrl.text == _savedMask) {
+        _pwdCtrl.clear();
+      }
+    });
+  }
+
+  /// 点进输入框时把掩码整段选中，第一次敲键就整段替换，不用手动删星号。
+  void _selectMaskIfNeeded() {
+    if (_hasSavedPwd && !_pwdTouched && _pwdCtrl.text == _savedMask) {
+      _pwdCtrl.selection = TextSelection(
+          baseOffset: 0, extentOffset: _pwdCtrl.text.length);
+    }
+  }
+
+  /// 真正发给 Rust 的密码：用户没动过就传 null，让 Rust 用配置里已保存的那个；
+  /// 动过就传用户输入的（清空也算「这次不用密码」）。
+  String? get _pwdToSend {
+    if (!_pwdTouched) return null;
+    final t = _pwdCtrl.text.trim();
+    if (t.isEmpty || t == _savedMask) return null;
+    return t;
+  }
+
+  Future<void> _forgetSavedPassword() async {
+    try {
+      await bind.mainForgetPassword(id: widget.peer.id);
+    } catch (e) {
+      debugPrint('mainForgetPassword failed: $e');
+    }
+    if (!mounted) return;
+    setState(() {
+      _hasSavedPwd = false;
+      _pwdTouched = false;
+      _pwdCtrl.clear();
+    });
   }
 
   @override
@@ -854,7 +913,26 @@ class _DeviceDetailPaneState extends State<_DeviceDetailPane> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('验证密码', style: TextStyle(fontSize: 14, color: muted)),
+                Row(
+                  children: [
+                    Text('验证密码',
+                        style: TextStyle(fontSize: 14, color: muted)),
+                    const Spacer(),
+                    // uistyle: 星号只是「存过」的提示，密码本身看不到，
+                    // 万一存的是旧密码就成了死路，给一个清空入口。
+                    if (_hasSavedPwd)
+                      InkWell(
+                        onTap: _forgetSavedPassword,
+                        borderRadius: BorderRadius.circular(4),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 2, vertical: 2),
+                          child: Text('清除已保存',
+                              style: TextStyle(fontSize: 13, color: muted)),
+                        ),
+                      ),
+                  ],
+                ),
                 const SizedBox(height: 8),
                 SizedBox(
                   height: 42,
@@ -862,8 +940,16 @@ class _DeviceDetailPaneState extends State<_DeviceDetailPane> {
                     controller: _pwdCtrl,
                     obscureText: true,
                     style: const TextStyle(fontSize: 15),
+                    onTap: _selectMaskIfNeeded,
+                    onChanged: (v) {
+                      if (!_pwdTouched && v != _savedMask) {
+                        setState(() => _pwdTouched = true);
+                      }
+                    },
                     decoration: InputDecoration(
-                      hintText: '输入或粘贴对方提供的密码',
+                      hintText: _hasSavedPwd
+                          ? '已保存密码，留空直接进入'
+                          : '输入或粘贴对方提供的密码',
                       hintStyle: TextStyle(fontSize: 14, color: muted),
                       isDense: true,
                       contentPadding: const EdgeInsets.symmetric(
@@ -889,10 +975,10 @@ class _DeviceDetailPaneState extends State<_DeviceDetailPane> {
                         borderRadius: BorderRadius.circular(10)),
                   ),
                   onPressed: () {
-                    final pwd = _pwdCtrl.text.trim();
+                    // uistyle: 没动过输入框就传 null —— Rust 会用 peers/<id>.toml
+                    // 里已保存的密码自动登录，不会把星号当密码发出去。
                     connect(context, widget.peer.id,
-                        password: pwd.isEmpty ? null : pwd,
-                        loginMethod: 'password');
+                        password: _pwdToSend, loginMethod: 'password');
                   },
                   child: const Text('进入桌面'),
                 ),
