@@ -48,6 +48,7 @@ class RemotePage extends StatefulWidget {
     this.switchUuid,
     this.forceRelay,
     this.isSharedPassword,
+    this.multiMode,
   }) : super(key: key) {
     initSharedStates(id);
   }
@@ -63,6 +64,10 @@ class RemotePage extends StatefulWidget {
   final String? switchUuid;
   final bool? forceRelay;
   final bool? isSharedPassword;
+  /// 多机协作模式，由开窗方通过启动参数 multi_mode 传入：
+  /// rotate  = 轮换操作（只有前台那一路保持原画质并可输入）
+  /// monitor = 并排监看（全部常驻低画质 + 只读）
+  final String? multiMode;
   final SimpleWrapper<State<RemotePage>?> _lastState = SimpleWrapper(null);
   final DesktopTabController? tabController;
 
@@ -151,6 +156,7 @@ class _RemotePageState extends State<RemotePage>
   void initState() {
     super.initState();
     _ffi = FFI(widget.sessionId);
+    _initMultiSessionMode();
     if (isMacOS) {
       // SchedulerBinding.instance.lifecycleState is null in the first connection in a new window.
       _macOSLifecycleState = SchedulerBinding.instance.lifecycleState;
@@ -480,6 +486,71 @@ class _RemotePageState extends State<RemotePage>
     }
   }
 
+  // ===== 多机协作（一台主控同时控多台）：失焦即降载 =====
+  // 多路会话同时在线时，下行带宽会互相挤占。切换时把非前台那几路降到
+  // 低画质并置为只读，静态办公画面码率基本归零，且无需断开重连。
+  // 断开只在网络极差时才有必要，留作后续开关，不在此处默认执行。
+  String? _multiQualityBackup;
+  bool _multiViewOnlyApplied = false;
+  bool _multiDegraded = false;
+
+  bool get _multiEnabled =>
+      widget.multiMode == kMultiSessionModeRotate ||
+      widget.multiMode == kMultiSessionModeMonitor;
+
+  bool get _multiMonitor => widget.multiMode == kMultiSessionModeMonitor;
+
+  void _initMultiSessionMode() {
+    if (!_multiEnabled) return;
+    if (_multiMonitor) {
+      // 并排监看：不等失焦，进入会话后直接降载
+      Future.delayed(const Duration(milliseconds: 800), () {
+        if (mounted) unawaited(_multiDegradeForBackground());
+      });
+    }
+  }
+
+  Future<void> _multiDegradeForBackground() async {
+    if (!_multiEnabled || !mounted || _multiDegraded) return;
+    final sid = _ffi.sessionId;
+    try {
+      if (_multiQualityBackup == null) {
+        final q = await bind.sessionGetImageQuality(sessionId: sid);
+        _multiQualityBackup =
+            (q == null || q.isEmpty) ? kRemoteImageQualityBalanced : q;
+      }
+      await bind.sessionSetImageQuality(
+          sessionId: sid, value: kRemoteImageQualityLow);
+      if (!_multiViewOnlyApplied) {
+        await bind.sessionToggleOption(
+            sessionId: sid, value: kOptionToggleViewOnly);
+        _multiViewOnlyApplied = true;
+      }
+      _multiDegraded = true;
+    } catch (e) {
+      debugPrint('multi session: degrade failed: $e');
+    }
+  }
+
+  Future<void> _multiRestoreForForeground() async {
+    if (!_multiEnabled || !mounted || _multiMonitor || !_multiDegraded) return;
+    final sid = _ffi.sessionId;
+    try {
+      if (_multiViewOnlyApplied) {
+        await bind.sessionToggleOption(
+            sessionId: sid, value: kOptionToggleViewOnly);
+        _multiViewOnlyApplied = false;
+      }
+      final q = _multiQualityBackup;
+      if (q != null && q != kRemoteImageQualityCustom) {
+        await bind.sessionSetImageQuality(sessionId: sid, value: q);
+      }
+      _multiDegraded = false;
+    } catch (e) {
+      debugPrint('multi session: restore failed: $e');
+    }
+  }
+
   @override
   void onWindowBlur() {
     super.onWindowBlur();
@@ -509,6 +580,7 @@ class _RemotePageState extends State<RemotePage>
     if (_ffi.inputModel.relativeMouseMode.value) {
       _ffi.inputModel.onWindowBlur();
     }
+    unawaited(_multiDegradeForBackground());
   }
 
   @override
@@ -559,6 +631,7 @@ class _RemotePageState extends State<RemotePage>
       _ffi.inputModel.onWindowFocus();
     }
     _syncMacOSKeyboardGrab(reassert: true, allowInactiveLifecycle: true);
+    unawaited(_multiRestoreForForeground());
   }
 
   @override
