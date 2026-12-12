@@ -473,7 +473,7 @@ class _ConnectionPageState extends State<ConnectionPage>
                           focusNode: fieldFocusNode,
                           style: const TextStyle(
                             fontFamily: 'WorkSans',
-                            fontSize: 19,
+                            fontSize: 21,
                             height: 1.3,
                           ),
                           maxLines: 1,
@@ -741,10 +741,10 @@ class _DeviceDetailPaneState extends State<_DeviceDetailPane> {
     final line = Divider(height: 1, color: theme.dividerColor.withOpacity(0.5));
 
     Widget kv(String label, Widget value) => Padding(
-          padding: const EdgeInsets.symmetric(vertical: 14),
+          padding: const EdgeInsets.symmetric(vertical: 16),
           child: Row(
             children: [
-              Text(label, style: TextStyle(fontSize: 12, color: muted)),
+              Text(label, style: TextStyle(fontSize: 14, color: muted)),
               const Spacer(),
               value,
             ],
@@ -768,13 +768,13 @@ class _DeviceDetailPaneState extends State<_DeviceDetailPane> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                          fontSize: 15,
+                          fontSize: 17,
                           fontWeight: FontWeight.w500,
                           color: textColor),
                     ),
                     const SizedBox(height: 3),
                     Text('${online ? '在线' : '离线'} · $_platform',
-                        style: TextStyle(fontSize: 11.5, color: muted)),
+                        style: TextStyle(fontSize: 13.5, color: muted)),
                   ],
                 ),
               ),
@@ -782,8 +782,35 @@ class _DeviceDetailPaneState extends State<_DeviceDetailPane> {
                 onTap: () => stateGlobal.selectedPeer.value = null,
                 borderRadius: BorderRadius.circular(6),
                 child: Padding(
-                  padding: const EdgeInsets.all(4),
-                  child: Icon(Icons.close, size: 15, color: muted),
+                  padding: const EdgeInsets.only(left: 6, top: 2, bottom: 2),
+                  // uistyle: 照原稿，右上角是状态角标而不是关闭按钮。
+                  // 关闭面板的入口改成了「再点一次左栏已选中的那台」。
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 6,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: online
+                              ? const Color(0xFF34C759)
+                              : muted.withOpacity(0.6),
+                        ),
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        online ? '在线' : '离线',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w500,
+                          color: online
+                              ? const Color(0xFF34C759)
+                              : muted,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ],
@@ -793,7 +820,7 @@ class _DeviceDetailPaneState extends State<_DeviceDetailPane> {
           kv(
             '设备 ID',
             SelectableText(formatID(widget.peer.id),
-                style: TextStyle(fontSize: 12.5, color: textColor)),
+                style: TextStyle(fontSize: 14.5, color: textColor)),
           ),
           line,
           kv(
@@ -803,25 +830,25 @@ class _DeviceDetailPaneState extends State<_DeviceDetailPane> {
             // 的连接也显示成「P2P 直连」，属于拿默认值冒充实测结果。
             // 首页拿不到链路真实类型（RTT/relay 只有会话建立后才有），
             // 所以这里只表达部署策略：直连。
-            Text('直连', style: TextStyle(fontSize: 12.5, color: textColor)),
+            Text('直连', style: TextStyle(fontSize: 14.5, color: textColor)),
           ),
           line,
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: 14),
+            padding: const EdgeInsets.symmetric(vertical: 16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('验证密码', style: TextStyle(fontSize: 12, color: muted)),
+                Text('验证密码', style: TextStyle(fontSize: 14, color: muted)),
                 const SizedBox(height: 8),
                 SizedBox(
-                  height: 38,
+                  height: 42,
                   child: TextField(
                     controller: _pwdCtrl,
                     obscureText: true,
-                    style: const TextStyle(fontSize: 13),
+                    style: const TextStyle(fontSize: 15),
                     decoration: InputDecoration(
                       hintText: '输入或粘贴对方提供的密码',
-                      hintStyle: TextStyle(fontSize: 12, color: muted),
+                      hintStyle: TextStyle(fontSize: 14, color: muted),
                       isDense: true,
                       contentPadding: const EdgeInsets.symmetric(
                           horizontal: 12, vertical: 10),
@@ -832,26 +859,32 @@ class _DeviceDetailPaneState extends State<_DeviceDetailPane> {
             ),
           ),
           line,
-          const Spacer(),
-          Center(
-            child: SizedBox(
-              height: 38,
-              child: ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 30),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10)),
+          // uistyle: 照原稿，按钮紧跟密码框下方（28pt），不用 Spacer 顶到底部 ——
+          // 800×600 窗口下贴底会跟内容隔开一大片空白，像两个不相干的区块。
+          Padding(
+            padding: const EdgeInsets.only(top: 28),
+            child: Center(
+              child: SizedBox(
+                height: 42,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 30),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10)),
+                  ),
+                  onPressed: () {
+                    final pwd = _pwdCtrl.text.trim();
+                    connect(context, widget.peer.id,
+                        password: pwd.isEmpty ? null : pwd,
+                        loginMethod: 'password');
+                  },
+                  child: const Text('进入桌面'),
                 ),
-                onPressed: () {
-                  final pwd = _pwdCtrl.text.trim();
-                  connect(context, widget.peer.id,
-                      password: pwd.isEmpty ? null : pwd,
-                      loginMethod: 'password');
-                },
-                child: const Text('进入桌面'),
               ),
             ),
           ),
+          // 让剩余空间落到底部，而不是把按钮推下去
+          const Spacer(),
         ],
       ),
     );
