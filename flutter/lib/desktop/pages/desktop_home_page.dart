@@ -40,6 +40,10 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     with AutomaticKeepAliveClientMixin, WidgetsBindingObserver {
   final _leftPaneScrollController = ScrollController();
 
+  // uistyle: 设备列表首次就绪时自动选中第一台（照 UU「打开即看设备详情」）。
+  // 只用一次，用户点过 × 关闭详情后不再强塞回来。
+  bool _autoSelectedOnce = false;
+
   @override
   bool get wantKeepAlive => true;
   var systemError = '';
@@ -247,6 +251,15 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       child: Consumer<Peers>(
         builder: (context, model, _) {
           final onlineCount = model.peers.where((p) => p.online).length;
+          if (!_autoSelectedOnce && model.peers.isNotEmpty) {
+            _autoSelectedOnce = true;
+            final first = model.peers.first;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (stateGlobal.selectedPeer.value == null) {
+                stateGlobal.selectedPeer.value = first;
+              }
+            });
+          }
           return Container(
             width: isIncomingOnly ? 260.0 : 224.0,
             color: bg,
@@ -964,6 +977,11 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   @override
   void initState() {
     super.initState();
+    // uistyle: 左栏「我的设备」读的是 gFFI.recentPeersModel，而它只在 Rust 侧
+    // 推送 LoadEvent.recent 时才有数据。原版没有左栏设备列表，也没有任何人在
+    // 启动时触发这次加载，导致列表永远是空的（显示「暂无最近设备」）。
+    // 这里在首页初始化时主动拉一次；连上设备后 Rust 侧会自己再推一次。
+    bind.mainLoadRecentPeers();
     _updateTimer = periodic_immediate(const Duration(seconds: 1), () async {
       await gFFI.serverModel.fetchID();
       final error = await bind.mainGetError();
