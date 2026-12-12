@@ -135,21 +135,21 @@ class _DesktopHomePageState extends State<DesktopHomePage>
           ? peer.alias
           : (peer.hostname.isNotEmpty ? peer.hostname : peer.id);
       return InkWell(
-        onTap: () async {
-          await connectMainDesktop(
-            peer.id,
-            isFileTransfer: false,
-            isViewCamera: false,
-            isTerminal: false,
-            isTcpTunneling: false,
-            isRDP: false,
-          );
+        onTap: () {
+          // uistyle: 单击改为「选中」，右侧显示设备详情，不再直接发起连接
+          stateGlobal.selectedPeer.value = peer;
         },
         borderRadius: BorderRadius.circular(8),
-        child: Container(
+        child: Obx(() => Container(
           height: 44,
           margin: const EdgeInsets.symmetric(horizontal: 6),
           padding: const EdgeInsets.symmetric(horizontal: 8),
+          decoration: BoxDecoration(
+            color: stateGlobal.selectedPeer.value?.id == peer.id
+                ? muted.withOpacity(0.12)
+                : null,
+            borderRadius: BorderRadius.circular(8),
+          ),
           child: Row(
             children: [
               SizedBox(
@@ -222,7 +222,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                 ),
             ],
           ),
-        ),
+        )),
       );
     }
 
