@@ -2064,6 +2064,20 @@ Future<bool> restoreWindowPosition(WindowType type,
         // For MacOS, the window is already centered by default.
         // See https://github.com/rustdesk/rustdesk/blob/9b9276e7524523d7f667fefcd0694d981443df0e/flutter/macos/Runner/Base.lproj/MainMenu.xib#L333
         // If `<windowPositionMask>` in `<window>` is not set, the window will be centered.
+        // uistyle: 没有保存记录时用的是 xib 默认尺寸，比 760 窄，右栏会被挤爆。
+        // 之前只在下方的 lpos != null 分支兜底，首次运行根本走不到，所以这里也要兜一次。
+        try {
+          final cur = await windowManager.getSize();
+          if (cur.width < 760 || cur.height < 500) {
+            await windowManager.setSize(Size(
+              cur.width < 760 ? 760 : cur.width,
+              cur.height < 500 ? 500 : cur.height,
+            ));
+            await windowManager.center();
+          }
+        } catch (e) {
+          debugPrint('uistyle: apply default main window size failed: $e');
+        }
         break;
       default:
         // No need to change the position of a sub window if no position is saved,
@@ -2095,8 +2109,8 @@ Future<bool> restoreWindowPosition(WindowType type,
   var size = await _adjustRestoreMainWindowSize(lpos.width, lpos.height);
   if (type == WindowType.Main) {
     // uistyle: 左栏改为 224 固定宽后，窗口过窄会把右侧内容挤没，给主窗口兜一个下限
-    if (size.width < 720) size = Size(720, size.height);
-    if (size.height < 470) size = Size(size.width, 470);
+    if (size.width < 760) size = Size(760, size.height);
+    if (size.height < 500) size = Size(size.width, 500);
   }
   final offsetLeftTop = await _adjustRestoreMainWindowOffset(
     lpos.offsetWidth,
