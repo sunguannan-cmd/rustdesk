@@ -15,6 +15,7 @@ import 'package:flutter_hbb/desktop/pages/desktop_tab_page.dart';
 import 'package:flutter_hbb/desktop/widgets/update_progress.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_hbb/models/peer_model.dart';
+import 'package:flutter_hbb/models/peer_tab_model.dart';
 import 'package:flutter_hbb/models/server_model.dart';
 import 'package:flutter_hbb/models/state_model.dart';
 import 'package:flutter_hbb/utils/multi_window_manager.dart';
@@ -192,12 +193,18 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     }
 
     /// 一次把多台在线设备各开一个独立窗口：主控一屏一台。
-    Future<void> openAllOnlinePeers(List<Peer> peers) async {
+    /// 多机协作：在线设备各开一个会话窗口（上限 4 台）。
+    /// rotate  = 轮换操作：切到哪台，哪台恢复原画质并可输入，其余降载
+    /// monitor = 并排监看：全部低画质 + 只读，适合看进度
+    Future<void> openMultiSessions(List<Peer> peers, String mode) async {
       const maxParallelSessions = 4;
       final targets =
           peers.where((p) => p.online).take(maxParallelSessions).toList();
       for (final p in targets) {
-        await rustDeskWinManager.newRemoteDesktop(p.id);
+        await rustDeskWinManager.newRemoteDesktop(
+          p.id,
+          extraParams: {'multi_mode': mode},
+        );
       }
     }
 
@@ -261,18 +268,23 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                                 // 在线设备多台时，一键把每台各开一个窗口（最多 4 台）
                                 if (model.peers.where((p) => p.online).length >
                                     1)
-                                  Tooltip(
-                                    message: '全部打开（每台一个窗口）',
-                                    child: InkResponse(
-                                      onTap: () =>
-                                          openAllOnlinePeers(model.peers),
-                                      radius: 14,
-                                      child: Padding(
-                                        padding: const EdgeInsets.all(4),
-                                        child: Icon(Icons.grid_view_rounded,
-                                            size: 15, color: muted),
+                                  PopupMenuButton<String>(
+                                    tooltip: '多机协作（最多 4 台）',
+                                    padding: EdgeInsets.zero,
+                                    icon: Icon(Icons.grid_view_rounded,
+                                        size: 15, color: muted),
+                                    onSelected: (mode) =>
+                                        openMultiSessions(model.peers, mode),
+                                    itemBuilder: (_) => const [
+                                      PopupMenuItem(
+                                        value: kMultiSessionModeRotate,
+                                        child: Text('轮换操作 · 4 台'),
                                       ),
-                                    ),
+                                      PopupMenuItem(
+                                        value: kMultiSessionModeMonitor,
+                                        child: Text('并排监看 · 4 台'),
+                                      ),
+                                    ],
                                   ),
                               ],
                             ),
