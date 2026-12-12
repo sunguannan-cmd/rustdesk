@@ -172,10 +172,33 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                   ],
                 ),
               ),
+              // 多机并行：为该设备单独开一个会话窗口，主控可同时挂多台
+              if (peer.online)
+                Tooltip(
+                  message: '在新窗口打开',
+                  child: InkResponse(
+                    onTap: () => rustDeskWinManager.newRemoteDesktop(peer.id),
+                    radius: 14,
+                    child: Padding(
+                      padding: const EdgeInsets.all(4),
+                      child: Icon(Icons.open_in_new, size: 15, color: muted),
+                    ),
+                  ),
+                ),
             ],
           ),
         ),
       );
+    }
+
+    /// 一次把多台在线设备各开一个独立窗口：主控一屏一台。
+    Future<void> openAllOnlinePeers(List<Peer> peers) async {
+      const maxParallelSessions = 4;
+      final targets =
+          peers.where((p) => p.online).take(maxParallelSessions).toList();
+      for (final p in targets) {
+        await rustDeskWinManager.newRemoteDesktop(p.id);
+      }
     }
 
     final deviceList = gFFI.recentPeersModel;
@@ -224,11 +247,34 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Padding(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 20, vertical: 6),
-                            child: Text(
-                              'My devices',
-                              style: TextStyle(fontSize: 11, color: muted),
+                            padding: const EdgeInsets.only(
+                                left: 20, right: 12, top: 6, bottom: 6),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    'My devices',
+                                    style:
+                                        TextStyle(fontSize: 11, color: muted),
+                                  ),
+                                ),
+                                // 在线设备多台时，一键把每台各开一个窗口（最多 4 台）
+                                if (model.peers.where((p) => p.online).length >
+                                    1)
+                                  Tooltip(
+                                    message: '全部打开（每台一个窗口）',
+                                    child: InkResponse(
+                                      onTap: () =>
+                                          openAllOnlinePeers(model.peers),
+                                      radius: 14,
+                                      child: Padding(
+                                        padding: const EdgeInsets.all(4),
+                                        child: Icon(Icons.grid_view_rounded,
+                                            size: 15, color: muted),
+                                      ),
+                                    ),
+                                  ),
+                              ],
                             ),
                           ),
                           ...model.peers.map(deviceItem).toList(),
