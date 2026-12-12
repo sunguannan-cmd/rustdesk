@@ -253,6 +253,8 @@ class RustDeskMultiWindowManager {
     if (loginMethod.isNotEmpty) {
       params['loginMethod'] = loginMethod;
     }
+    // 多机协作等场景需要把额外参数透传到子窗口的启动参数里
+    if (extraParams != null) params.addAll(extraParams);
     final msg = jsonEncode(params);
 
     // separate window for file transfer is not supported
@@ -278,6 +280,7 @@ class RustDeskMultiWindowManager {
     bool? isSharedPassword,
     String? switchUuid,
     bool? forceRelay,
+    Map<String, dynamic>? extraParams,
   }) async {
     return await newSession(
       WindowType.RemoteDesktop,
@@ -289,6 +292,7 @@ class RustDeskMultiWindowManager {
       forceRelay: forceRelay,
       switchUuid: switchUuid,
       isSharedPassword: isSharedPassword,
+      extraParams: extraParams,
     );
   }
 
