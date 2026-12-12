@@ -156,6 +156,9 @@ lazy_static::lazy_static! {
             map.insert(macos::PRIVACY_MODE_IMPL, |impl_key: &str| {
                 Box::new(macos::PrivacyModeImpl::new(impl_key))
             });
+            map.insert(macos::PRIVACY_MODE_IMPL_OVERLAY, |impl_key: &str| {
+                Box::new(macos::PrivacyModeImpl::new(impl_key))
+            });
         }
         #[cfg(windows)]
         let mut map: HashMap<&'static str, PrivacyModeCreator> = HashMap::new();
@@ -463,10 +466,12 @@ pub fn get_supported_privacy_mode_impl() -> Vec<(&'static str, &'static str)> {
     }
     #[cfg(target_os = "macos")]
     {
-        // No translation is intended for privacy_mode_impl_macos_tip as it is a 
-        // placeholder for macOS specific privacy mode implementation which currently
-        // doesn't provide multiple modes like Windows does.
-        vec![(macos::PRIVACY_MODE_IMPL, "privacy_mode_impl_macos_tip")]
+        // macOS 提供两档：纯黑与隐私页。主控端会据此在工具栏生成可选菜单。
+        // 名称直接给中文，translate() 未命中会原样显示。
+        vec![
+            (macos::PRIVACY_MODE_IMPL, "关闭被控端屏幕"),
+            (macos::PRIVACY_MODE_IMPL_OVERLAY, "显示隐私页"),
+        ]
     }
     #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     {
