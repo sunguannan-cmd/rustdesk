@@ -265,6 +265,11 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                     ),
                   ),
                 ),
+                // UU 式引导条：缺权限/缺服务时只显示当前最该处理的一条
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(8, 0, 8, 6),
+                  child: _GuideBar(),
+                ),
                 // 分组标题 + 多机入口
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 8, 4),
@@ -1384,4 +1389,121 @@ void setPasswordDialog({VoidCallback? notEmptyCallback}) async {
       onCancel: close,
     );
   });
+}
+
+
+/// UU 式引导条：同一时刻只显示当前最该处理的一项，点一下直接跳系统设置。
+/// 每 3 秒自检一次，授权完成后自动消失，不占用常驻版面。
+class _GuideBar extends StatefulWidget {
+  const _GuideBar({super.key});
+
+  @override
+  State<_GuideBar> createState() => _GuideBarState();
+}
+
+class _GuideBarState extends State<_GuideBar> {
+  Timer? _timer;
+  String _title = '';
+  String _action = '';
+  VoidCallback? _onTap;
+
+  @override
+  void initState() {
+    super.initState();
+    _refresh();
+    _timer = Timer.periodic(const Duration(seconds: 3), (_) => _refresh());
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  void _refresh() {
+    var title = '';
+    var action = '';
+    VoidCallback? onTap;
+    try {
+      if (isMacOS &&
+          !bind.isOutgoingOnly() &&
+          !bind.mainIsCanScreenRecording(prompt: false)) {
+        title = '开启屏幕录制权限';
+        action = '去开启';
+        onTap = () {
+          bind.mainIsCanScreenRecording(prompt: true);
+          // macOS 每个进程只弹一次授权框，之后再点只能靠深链打开设置面板
+          launchUrl(Uri.parse(
+              'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture'));
+        };
+      } else if (isMacOS && !bind.mainIsProcessTrusted(prompt: false)) {
+        title = '开启辅助功能权限';
+        action = '去开启';
+        onTap = () {
+          bind.mainIsProcessTrusted(prompt: true);
+          launchUrl(Uri.parse(
+              'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility'));
+        };
+      } else if (isMacOS && !bind.mainIsCanInputMonitoring(prompt: false)) {
+        title = '开启输入监控权限';
+        action = '去开启';
+        onTap = () {
+          bind.mainIsCanInputMonitoring(prompt: true);
+          launchUrl(Uri.parse(
+              'x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent'));
+        };
+      } else if (!bind.isOutgoingOnly() &&
+          bind.mainIsInstalled() &&
+          !bind.mainIsInstalledDaemon(prompt: false)) {
+        title = '安装系统服务，支持开机自启';
+        action = '去安装';
+        onTap = () {
+          bind.mainIsInstalledDaemon(prompt: true);
+        };
+      }
+    } catch (e) {
+      debugPrint('guide bar check failed: $e');
+    }
+    if (!mounted) return;
+    if (title != _title || action != _action) {
+      setState(() {
+        _title = title;
+        _action = action;
+        _onTap = onTap;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_title.isEmpty) return const SizedBox.shrink();
+    const warn = Color(0xFFD9902B);
+    return InkWell(
+      onTap: _onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        height: 32,
+        padding: const EdgeInsets.only(left: 8, right: 4),
+        decoration: BoxDecoration(
+          color: warn.withOpacity(0.12),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.error_outline, size: 13, color: warn),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                _title,
+                style: TextStyle(fontSize: 11.5, color: warn),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            Text(_action, style: TextStyle(fontSize: 11.5, color: warn)),
+            Icon(Icons.chevron_right, size: 14, color: warn),
+          ],
+        ),
+      ),
+    );
+  }
 }
