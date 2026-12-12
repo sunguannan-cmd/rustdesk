@@ -936,7 +936,7 @@ static bool TurnOffPrivacyModeInternal() {
     return restoreSuccess;
 }
 
-extern "C" bool MacSetPrivacyMode(bool on) {
+static bool MacSetPrivacyModeInternal(bool on, bool overlay) {
     if (!on && ![NSThread isMainThread]) {
         {
             std::lock_guard<std::mutex> lock(g_privacyModeMutex);
@@ -949,7 +949,7 @@ extern "C" bool MacSetPrivacyMode(bool on) {
         // queue while holding the mutex. Turn privacy mode off on the main queue instead.
         __block bool result = true;
         dispatch_sync(dispatch_get_main_queue(), ^{
-            result = MacSetPrivacyMode(false);
+            result = MacSetPrivacyModeInternal(false, overlay);
         });
         return result;
     }
@@ -968,8 +968,8 @@ extern "C" bool MacSetPrivacyMode(bool on) {
         // 2. Register display reconfiguration callback to handle hot-plug events
         CGDisplayRegisterReconfigurationCallback(DisplayReconfigurationCallback, NULL);
 
-        // 2.5 自定义隐私页：配置了画面就用置顶窗口覆盖，替代 gamma 黑屏
-        if (g_privacyOverlayImagePath != nil) {
+        // 2.5 隐私页模式：用置顶窗口覆盖，替代 gamma 黑屏（由主控端选择的实现决定）
+        if (overlay) {
             if (!ShowPrivacyOverlays()) {
                 NSLog(@"MacSetPrivacyMode: failed to show privacy overlay");
                 CGDisplayRemoveReconfigurationCallback(DisplayReconfigurationCallback, NULL);
@@ -1071,4 +1071,15 @@ extern "C" bool MacSetPrivacyMode(bool on) {
     } else {
         return TurnOffPrivacyModeInternal();
     }
+}
+
+// 对外入口：保留原签名（纯黑），并新增带模式参数的版本。
+// overlay=false -> gamma 黑屏（物理级，截图也是黑的）
+// overlay=true  -> 全屏隐私页（可显示自定义画面，本地截图能看到该页）
+extern "C" bool MacSetPrivacyMode(bool on) {
+    return MacSetPrivacyModeInternal(on, false);
+}
+
+extern "C" bool MacSetPrivacyModeEx(bool on, bool overlay) {
+    return MacSetPrivacyModeInternal(on, overlay);
 }
