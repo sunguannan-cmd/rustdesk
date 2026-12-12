@@ -231,6 +231,7 @@ class RustDeskMultiWindowManager {
     bool? isRDP,
     bool? isSharedPassword,
     String? connToken,
+    Map<String, dynamic>? extraParams,
   }) async {
     var params = {
       "type": type.index,
