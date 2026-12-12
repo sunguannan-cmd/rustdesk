@@ -4,6 +4,7 @@ import 'package:get/get.dart';
 
 import '../consts.dart';
 import './platform_model.dart';
+import './peer_model.dart';
 
 enum SvcStatus { notReady, connecting, ready }
 
@@ -19,6 +20,9 @@ class StateGlobal {
   final svcStatus = SvcStatus.notReady.obs;
   final RxInt videoConnCount = 0.obs;
   final RxBool isFocused = false.obs;
+
+  // uistyle: 首页左栏选中的设备，右侧据此显示详情面板（照 UU 的「选中即详情」模型）
+  final Rxn<Peer> selectedPeer = Rxn<Peer>();
   // for mobile and web
   bool isInMainPage = true;
   bool isWebVisible = true;
