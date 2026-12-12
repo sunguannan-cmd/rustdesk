@@ -2961,7 +2961,12 @@ impl LoginConfigHandler {
             log::warn!("Failed to initialize login method: {}", login_method);
         }
         let config = self.load_config();
-        self.remember = !config.password.is_empty();
+        // uistyle: 原版是 `self.remember = !config.password.is_empty()`，也就是
+        // 「原本存过密码才继续记住」。首次手动输入的新密码 config 里是空的，
+        // remember 恒为 false，于是输一次记不住，每次都要重输。
+        // 这里改成始终允许记住；共享密码走 skips_saved_password / is_shared_ab
+        // 的拦截逻辑，不会被写进 PeerConfig。
+        self.remember = true;
         self.config = config;
 
         let conn_token = conn_token
