@@ -14,6 +14,7 @@ import 'package:flutter_hbb/desktop/pages/desktop_setting_page.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_tab_page.dart';
 import 'package:flutter_hbb/desktop/widgets/update_progress.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
+import 'package:flutter_hbb/models/peer_model.dart';
 import 'package:flutter_hbb/models/server_model.dart';
 import 'package:flutter_hbb/models/state_model.dart';
 import 'package:flutter_hbb/utils/multi_window_manager.dart';
@@ -78,102 +79,244 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   Widget buildLeftPane(BuildContext context) {
     final isIncomingOnly = bind.isIncomingOnly();
     final isOutgoingOnly = bind.isOutgoingOnly();
-    final children = <Widget>[
-      if (!isOutgoingOnly) buildPresetPasswordWarning(),
-      if (bind.isCustomClient())
-        Align(
-          alignment: Alignment.center,
-          child: loadPowered(context),
-        ),
-      Align(
-        alignment: Alignment.center,
-        child: loadLogo(),
-      ),
-      buildTip(context),
-      if (!isOutgoingOnly) buildIDBoard(context),
-      if (!isOutgoingOnly) buildPasswordBoard(context),
-      FutureBuilder<Widget>(
-        future: Future.value(
-            Obx(() => buildHelpCards(stateGlobal.updateUrl.value))),
-        builder: (_, data) {
-          if (data.hasData) {
-            if (isIncomingOnly) {
-              if (isInHomePage()) {
-                Future.delayed(Duration(milliseconds: 300), () {
-                  _updateWindowSize();
-                });
-              }
-            }
-            return data.data!;
-          } else {
-            return const Offstage();
-          }
-        },
-      ),
-    ];
-    if (isIncomingOnly) {
-      children.addAll([
-        Divider(),
-        OnlineStatusWidget(
-          onSvcStatusChanged: () {
-            if (isInHomePage()) {
-              Future.delayed(Duration(milliseconds: 300), () {
-                _updateWindowSize();
-              });
-            }
-          },
-        ).marginOnly(bottom: 6, right: 6)
-      ]);
-    }
     final textColor = Theme.of(context).textTheme.titleLarge?.color;
-    return ChangeNotifierProvider.value(
-      value: gFFI.serverModel,
-      child: Container(
-        width: isIncomingOnly ? 280.0 : 200.0,
-        color: Theme.of(context).colorScheme.background,
-        child: Stack(
-          children: [
-            Column(
+    final muted = textColor?.withOpacity(0.5) ?? Colors.grey;
+
+    // UU-style device-tree navigation. Tap a device to connect; tap a
+    // category to switch the peer tab shown in the right pane.
+    Widget navItem({
+      required IconData icon,
+      required String label,
+      required VoidCallback onTap,
+      bool selected = false,
+      Widget? trailing,
+    }) {
+      return InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: Container(
+          height: 40,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            color: selected
+                ? MyTheme.accent.withOpacity(0.10)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Row(
+            children: [
+              Icon(icon, size: 18, color: selected ? MyTheme.accent : muted),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: selected ? MyTheme.accent : textColor,
+                    fontWeight: selected ? FontWeight.w500 : FontWeight.normal,
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              if (trailing != null) trailing,
+            ],
+          ),
+        ),
+      );
+    }
+
+    Widget deviceItem(Peer peer) {
+      return InkWell(
+        onTap: () async {
+          await connectMainDesktop(
+            peer.id,
+            isFileTransfer: false,
+            isViewCamera: false,
+            isTerminal: false,
+            isTcpTunneling: false,
+            isRDP: false,
+          );
+        },
+        borderRadius: BorderRadius.circular(8),
+        child: Container(
+          height: 44,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Row(
+            children: [
+              Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: peer.online ? const Color(0xFF31C48D) : MyTheme.border,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      peer.alias.isNotEmpty
+                          ? peer.alias
+                          : (peer.hostname.isNotEmpty ? peer.hostname : peer.id),
+                      style: TextStyle(fontSize: 13, color: textColor),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    Text(
+                      peer.id,
+                      style: TextStyle(fontSize: 11, color: muted),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final deviceList = gFFI.recentPeersModel;
+    return ChangeNotifierProvider<Peers>.value(
+      value: deviceList,
+      child: Consumer<Peers>(
+        builder: (context, model, _) {
+          return Container(
+            width: isIncomingOnly ? 260.0 : 212.0,
+            color: Theme.of(context).colorScheme.background,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                SingleChildScrollView(
-                  controller: _leftPaneScrollController,
-                  child: Column(
-                    key: _childKey,
-                    children: children,
+                Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 18,
+                        height: 18,
+                        decoration: BoxDecoration(
+                          color: MyTheme.accent,
+                          borderRadius: BorderRadius.circular(5),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        'Remote control',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w500,
+                          color: textColor,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                Expanded(child: Container())
-              ],
-            ),
-            if (isOutgoingOnly)
-              Positioned(
-                bottom: 6,
-                left: 12,
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: InkWell(
-                    child: Obx(
-                      () => Icon(
-                        Icons.settings,
-                        color: _editHover.value
-                            ? textColor
-                            : Colors.grey.withOpacity(0.5),
-                        size: 22,
+                const Divider(height: 1),
+                Expanded(
+                  child: SingleChildScrollView(
+                    controller: _leftPaneScrollController,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 20, vertical: 6),
+                            child: Text(
+                              'My devices',
+                              style: TextStyle(fontSize: 11, color: muted),
+                            ),
+                          ),
+                          ...model.peers.map(deviceItem).toList(),
+                          if (model.peers.isEmpty)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 20, vertical: 8),
+                              child: Text(
+                                'No recent devices',
+                                style: TextStyle(fontSize: 12, color: muted),
+                              ),
+                            ),
+                          const Padding(
+                            padding: EdgeInsets.symmetric(
+                                horizontal: 16, vertical: 8),
+                            child: Divider(height: 1),
+                          ),
+                          navItem(
+                            icon: Icons.devices_other,
+                            label: 'All devices',
+                            onTap: () => gFFI.peerTabModel
+                                .setCurrentTab(PeerTabIndex.lan.index),
+                          ),
+                          navItem(
+                            icon: Icons.support_agent,
+                            label: 'Remote assistance',
+                            onTap: () => gFFI.peerTabModel
+                                .setCurrentTab(PeerTabIndex.recent.index),
+                          ),
+                          navItem(
+                            icon: Icons.folder_outlined,
+                            label: 'File transfer',
+                            onTap: () {
+                              final p = model.peers.isNotEmpty
+                                  ? model.peers.first.id
+                                  : '';
+                              if (p.isNotEmpty) {
+                                connectMainDesktop(
+                                  p,
+                                  isFileTransfer: true,
+                                  isViewCamera: false,
+                                  isTerminal: false,
+                                  isTcpTunneling: false,
+                                  isRDP: false,
+                                );
+                              }
+                            },
+                          ),
+                        ],
                       ),
                     ),
-                    onTap: () => {
-                      if (DesktopSettingPage.tabKeys.isNotEmpty)
-                        {
-                          DesktopSettingPage.switch2page(
-                              DesktopSettingPage.tabKeys[0])
-                        }
-                    },
-                    onHover: (value) => _editHover.value = value,
                   ),
                 ),
-              )
-          ],
-        ),
+                const Divider(height: 1),
+                Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Local ID', style: TextStyle(fontSize: 11, color: muted)),
+                      const SizedBox(height: 3),
+                      Text(
+                        gFFI.serverModel.serverId.text,
+                        style: TextStyle(fontSize: 13, color: textColor),
+                      ),
+                    ],
+                  ),
+                ),
+                if (!isOutgoingOnly)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: IconButton(
+                      tooltip: 'Settings',
+                      icon: Icon(Icons.settings,
+                          size: 20, color: muted),
+                      onPressed: () {
+                        if (DesktopSettingPage.tabKeys.isNotEmpty) {
+                          DesktopSettingPage.switch2page(
+                              DesktopSettingPage.tabKeys[0]);
+                        }
+                      },
+                    ),
+                  ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
