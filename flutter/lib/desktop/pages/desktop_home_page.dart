@@ -349,9 +349,21 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                     children: [
                       Text('Local ID', style: TextStyle(fontSize: 11, color: muted)),
                       const SizedBox(height: 3),
-                      Text(
-                        gFFI.serverModel.serverId.text,
-                        style: TextStyle(fontSize: 13, color: textColor),
+                      // ID 是异步生成的，必须监听 controller 才会刷新；
+                      // 直接读 .text 会永远停在“正在生成...”。
+                      ListenableBuilder(
+                        listenable: gFFI.serverModel.serverId,
+                        builder: (_, __) => GestureDetector(
+                          onDoubleTap: () {
+                            Clipboard.setData(ClipboardData(
+                                text: gFFI.serverModel.serverId.text));
+                            showToast(translate('Copied'));
+                          },
+                          child: Text(
+                            gFFI.serverModel.serverId.text,
+                            style: TextStyle(fontSize: 13, color: textColor),
+                          ),
+                        ),
                       ),
                     ],
                   ),
