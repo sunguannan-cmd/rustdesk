@@ -1,8 +1,13 @@
 use super::{PrivacyMode, PrivacyModeState};
-use hbb_common::{anyhow::anyhow, ResultType};
+use hbb_common::{anyhow::anyhow, config::Config, ResultType};
+use std::ffi::CString;
+
+/// 本机设置里配置的隐私页背景图路径；未配置时保持原来的纯黑行为。
+pub const OPTION_OVERLAY_IMAGE: &str = "privacy-overlay-image";
 
 extern "C" {
     fn MacSetPrivacyMode(on: bool) -> bool;
+    fn MacSetPrivacyOverlayImage(path: *const std::os::raw::c_char);
 }
 
 pub const PRIVACY_MODE_IMPL: &str = "privacy_mode_impl_macos";
@@ -14,6 +19,12 @@ pub struct PrivacyModeImpl {
 
 impl PrivacyModeImpl {
     pub fn new(impl_key: &str) -> Self {
+        let path = Config::get_option(OPTION_OVERLAY_IMAGE);
+        if !path.trim().is_empty() {
+            if let Ok(c_path) = CString::new(path) {
+                unsafe { MacSetPrivacyOverlayImage(c_path.as_ptr()) };
+            }
+        }
         Self {
             impl_key: impl_key.to_owned(),
             conn_id: 0,
