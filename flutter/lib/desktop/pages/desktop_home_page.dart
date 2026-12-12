@@ -81,52 +81,59 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     final isIncomingOnly = bind.isIncomingOnly();
     final isOutgoingOnly = bind.isOutgoingOnly();
     final textColor = Theme.of(context).textTheme.titleLarge?.color;
-    final muted = textColor?.withOpacity(0.5) ?? Colors.grey;
+    final muted = textColor?.withOpacity(0.45) ?? Colors.grey;
+    final bg = Theme.of(context).colorScheme.background;
 
-    // UU-style device-tree navigation. Tap a device to connect; tap a
-    // category to switch the peer tab shown in the right pane.
+    IconData platformIcon(String platform) {
+      final p = platform.toLowerCase();
+      if (p.contains('windows')) return Icons.desktop_windows;
+      if (p.contains('mac') || p.contains('osx')) return Icons.laptop_mac;
+      if (p.contains('android')) return Icons.smartphone;
+      if (p.contains('ios')) return Icons.phone_iphone;
+      if (p.contains('linux')) return Icons.computer;
+      return Icons.devices;
+    }
+
+    Widget sectionLabel(String text) => Text(
+          text,
+          style: TextStyle(fontSize: 11, color: muted, letterSpacing: 0.2),
+        );
+
+    // UU 式分类导航：整行可点，图标 15、文字 12.5，横向留白统一。
     Widget navItem({
       required IconData icon,
       required String label,
       required VoidCallback onTap,
-      bool selected = false,
-      Widget? trailing,
     }) {
       return InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(8),
         child: Container(
-          height: 40,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          decoration: BoxDecoration(
-            color: selected
-                ? MyTheme.accent.withOpacity(0.10)
-                : Colors.transparent,
-            borderRadius: BorderRadius.circular(8),
-          ),
+          height: 34,
+          margin: const EdgeInsets.symmetric(horizontal: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 10),
           child: Row(
             children: [
-              Icon(icon, size: 18, color: selected ? MyTheme.accent : muted),
-              const SizedBox(width: 12),
+              Icon(icon, size: 15, color: muted),
+              const SizedBox(width: 10),
               Expanded(
                 child: Text(
                   label,
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: selected ? MyTheme.accent : textColor,
-                    fontWeight: selected ? FontWeight.w500 : FontWeight.normal,
-                  ),
+                  style: TextStyle(fontSize: 12.5, color: textColor),
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
-              if (trailing != null) trailing,
             ],
           ),
         ),
       );
     }
 
+    // 设备项：平台图标 + 右下角在线点 + 名称/ID 两行，右侧一键新窗口。
     Widget deviceItem(Peer peer) {
+      final name = peer.alias.isNotEmpty
+          ? peer.alias
+          : (peer.hostname.isNotEmpty ? peer.hostname : peer.id);
       return InkWell(
         onTap: () async {
           await connectMainDesktop(
@@ -141,30 +148,56 @@ class _DesktopHomePageState extends State<DesktopHomePage>
         borderRadius: BorderRadius.circular(8),
         child: Container(
           height: 44,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
+          margin: const EdgeInsets.symmetric(horizontal: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 8),
           child: Row(
             children: [
-              Container(
-                width: 8,
-                height: 8,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: peer.online ? const Color(0xFF31C48D) : MyTheme.border,
+              SizedBox(
+                width: 24,
+                height: 24,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Container(
+                      width: 24,
+                      height: 24,
+                      decoration: BoxDecoration(
+                        color: muted.withOpacity(0.12),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Icon(platformIcon(peer.platform),
+                          size: 13, color: textColor),
+                    ),
+                    Positioned(
+                      right: -1,
+                      bottom: -1,
+                      child: Container(
+                        width: 7,
+                        height: 7,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: peer.online
+                              ? const Color(0xFF34C759)
+                              : muted.withOpacity(0.5),
+                          border: Border.all(color: bg, width: 1.5),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      peer.alias.isNotEmpty
-                          ? peer.alias
-                          : (peer.hostname.isNotEmpty ? peer.hostname : peer.id),
-                      style: TextStyle(fontSize: 13, color: textColor),
+                      name,
+                      style: TextStyle(fontSize: 12.5, color: textColor),
                       overflow: TextOverflow.ellipsis,
                     ),
+                    const SizedBox(height: 1),
                     Text(
                       peer.id,
                       style: TextStyle(fontSize: 11, color: muted),
@@ -179,10 +212,11 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                   message: '在新窗口打开',
                   child: InkResponse(
                     onTap: () => rustDeskWinManager.newRemoteDesktop(peer.id),
-                    radius: 14,
+                    radius: 13,
                     child: Padding(
-                      padding: const EdgeInsets.all(4),
-                      child: Icon(Icons.open_in_new, size: 15, color: muted),
+                      padding: const EdgeInsets.all(3),
+                      child: Icon(Icons.open_in_new,
+                          size: 13, color: muted.withOpacity(0.75)),
                     ),
                   ),
                 ),
@@ -192,7 +226,6 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       );
     }
 
-    /// 一次把多台在线设备各开一个独立窗口：主控一屏一台。
     /// 多机协作：在线设备各开一个会话窗口（上限 4 台）。
     /// rotate  = 轮换操作：切到哪台，哪台恢复原画质并可输入，其余降载
     /// monitor = 并排监看：全部低画质 + 只读，适合看进度
@@ -213,176 +246,173 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       value: deviceList,
       child: Consumer<Peers>(
         builder: (context, model, _) {
+          final onlineCount = model.peers.where((p) => p.online).length;
           return Container(
-            width: isIncomingOnly ? 260.0 : 212.0,
-            color: Theme.of(context).colorScheme.background,
+            width: isIncomingOnly ? 260.0 : 224.0,
+            color: bg,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                // 顶部标题：只留文字，去掉原来的蓝色方块占位
                 Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+                  child: Text(
+                    '远程控制',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: textColor,
+                    ),
+                  ),
+                ),
+                // 分组标题 + 多机入口
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 8, 4),
                   child: Row(
                     children: [
-                      Container(
-                        width: 18,
-                        height: 18,
-                        decoration: BoxDecoration(
-                          color: MyTheme.accent,
-                          borderRadius: BorderRadius.circular(5),
+                      Expanded(child: sectionLabel('我的设备')),
+                      if (onlineCount > 1)
+                        PopupMenuButton<String>(
+                          tooltip: '多机协作（最多 4 台）',
+                          padding: EdgeInsets.zero,
+                          icon: Icon(Icons.grid_view_rounded,
+                              size: 14, color: muted),
+                          onSelected: (mode) =>
+                              openMultiSessions(model.peers, mode),
+                          itemBuilder: (_) => const [
+                            PopupMenuItem(
+                              value: kMultiSessionModeRotate,
+                              child: Text('轮换操作 · 4 台'),
+                            ),
+                            PopupMenuItem(
+                              value: kMultiSessionModeMonitor,
+                              child: Text('并排监看 · 4 台'),
+                            ),
+                          ],
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        'Remote control',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w500,
-                          color: textColor,
-                        ),
-                      ),
                     ],
                   ),
                 ),
-                const Divider(height: 1),
                 Expanded(
                   child: SingleChildScrollView(
                     controller: _leftPaneScrollController,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 10),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (model.peers.isEmpty)
                           Padding(
-                            padding: const EdgeInsets.only(
-                                left: 20, right: 12, top: 6, bottom: 6),
-                            child: Row(
+                            padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Expanded(
-                                  child: Text(
-                                    'My devices',
-                                    style:
-                                        TextStyle(fontSize: 11, color: muted),
-                                  ),
+                                Text(
+                                  '暂无最近设备',
+                                  style:
+                                      TextStyle(fontSize: 12, color: muted),
                                 ),
-                                // 在线设备多台时，一键把每台各开一个窗口（最多 4 台）
-                                if (model.peers.where((p) => p.online).length >
-                                    1)
-                                  PopupMenuButton<String>(
-                                    tooltip: '多机协作（最多 4 台）',
-                                    padding: EdgeInsets.zero,
-                                    icon: Icon(Icons.grid_view_rounded,
-                                        size: 15, color: muted),
-                                    onSelected: (mode) =>
-                                        openMultiSessions(model.peers, mode),
-                                    itemBuilder: (_) => const [
-                                      PopupMenuItem(
-                                        value: kMultiSessionModeRotate,
-                                        child: Text('轮换操作 · 4 台'),
-                                      ),
-                                      PopupMenuItem(
-                                        value: kMultiSessionModeMonitor,
-                                        child: Text('并排监看 · 4 台'),
-                                      ),
-                                    ],
-                                  ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  '在右侧输入设备 ID 即可连接',
+                                  style: TextStyle(
+                                      fontSize: 11,
+                                      color: muted.withOpacity(0.75)),
+                                ),
                               ],
                             ),
-                          ),
+                          )
+                        else
                           ...model.peers.map(deviceItem).toList(),
-                          if (model.peers.isEmpty)
-                            Padding(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 20, vertical: 8),
-                              child: Text(
-                                'No recent devices',
-                                style: TextStyle(fontSize: 12, color: muted),
-                              ),
-                            ),
-                          const Padding(
-                            padding: EdgeInsets.symmetric(
-                                horizontal: 16, vertical: 8),
-                            child: Divider(height: 1),
-                          ),
-                          navItem(
-                            icon: Icons.devices_other,
-                            label: 'All devices',
-                            onTap: () => gFFI.peerTabModel
-                                .setCurrentTab(PeerTabIndex.lan.index),
-                          ),
-                          navItem(
-                            icon: Icons.support_agent,
-                            label: 'Remote assistance',
-                            onTap: () => gFFI.peerTabModel
-                                .setCurrentTab(PeerTabIndex.recent.index),
-                          ),
-                          navItem(
-                            icon: Icons.folder_outlined,
-                            label: 'File transfer',
-                            onTap: () {
-                              final p = model.peers.isNotEmpty
-                                  ? model.peers.first.id
-                                  : '';
-                              if (p.isNotEmpty) {
-                                connectMainDesktop(
-                                  p,
-                                  isFileTransfer: true,
-                                  isViewCamera: false,
-                                  isTerminal: false,
-                                  isTcpTunneling: false,
-                                  isRDP: false,
-                                );
-                              }
-                            },
-                          ),
-                        ],
-                      ),
+                        const SizedBox(height: 4),
+                        const Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 16),
+                          child: Divider(height: 1),
+                        ),
+                        const SizedBox(height: 4),
+                        navItem(
+                          icon: Icons.devices_other,
+                          label: '全部设备',
+                          onTap: () => gFFI.peerTabModel
+                              .setCurrentTab(PeerTabIndex.lan.index),
+                        ),
+                        navItem(
+                          icon: Icons.support_agent,
+                          label: '远程协助',
+                          onTap: () => gFFI.peerTabModel
+                              .setCurrentTab(PeerTabIndex.recent.index),
+                        ),
+                        navItem(
+                          icon: Icons.folder_outlined,
+                          label: '文件传输',
+                          onTap: () {
+                            final p = model.peers.isNotEmpty
+                                ? model.peers.first.id
+                                : '';
+                            if (p.isNotEmpty) {
+                              connectMainDesktop(
+                                p,
+                                isFileTransfer: true,
+                                isViewCamera: false,
+                                isTerminal: false,
+                                isTcpTunneling: false,
+                                isRDP: false,
+                              );
+                            }
+                          },
+                        ),
+                      ],
                     ),
                   ),
                 ),
+                // 底部：本机 ID 与设置同一行，双击 ID 复制
                 const Divider(height: 1),
                 Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                  padding: const EdgeInsets.fromLTRB(16, 9, 8, 9),
+                  child: Row(
                     children: [
-                      Text('Local ID', style: TextStyle(fontSize: 11, color: muted)),
-                      const SizedBox(height: 3),
-                      // ID 是异步生成的，必须监听 controller 才会刷新；
-                      // 直接读 .text 会永远停在“正在生成...”。
-                      ListenableBuilder(
-                        listenable: gFFI.serverModel.serverId,
-                        builder: (_, __) => GestureDetector(
-                          onDoubleTap: () {
-                            Clipboard.setData(ClipboardData(
-                                text: gFFI.serverModel.serverId.text));
-                            showToast(translate('Copied'));
-                          },
-                          child: Text(
-                            gFFI.serverModel.serverId.text,
-                            style: TextStyle(fontSize: 13, color: textColor),
-                          ),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            sectionLabel('本机 ID'),
+                            const SizedBox(height: 2),
+                            ListenableBuilder(
+                              listenable: gFFI.serverModel.serverId,
+                              builder: (_, __) => GestureDetector(
+                                onDoubleTap: () {
+                                  Clipboard.setData(ClipboardData(
+                                      text:
+                                          gFFI.serverModel.serverId.text));
+                                  showToast(translate('Copied'));
+                                },
+                                child: Text(
+                                  gFFI.serverModel.serverId.text,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: textColor,
+                                    letterSpacing: 0.3,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
+                      if (!isOutgoingOnly)
+                        IconButton(
+                          tooltip: '设置',
+                          icon: Icon(Icons.settings, size: 18, color: muted),
+                          padding: const EdgeInsets.all(6),
+                          constraints: const BoxConstraints(),
+                          onPressed: () {
+                            if (DesktopSettingPage.tabKeys.isNotEmpty) {
+                              DesktopSettingPage.switch2page(
+                                  DesktopSettingPage.tabKeys[0]);
+                            }
+                          },
+                        ),
                     ],
                   ),
                 ),
-                if (!isOutgoingOnly)
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: IconButton(
-                      tooltip: 'Settings',
-                      icon: Icon(Icons.settings,
-                          size: 20, color: muted),
-                      onPressed: () {
-                        if (DesktopSettingPage.tabKeys.isNotEmpty) {
-                          DesktopSettingPage.switch2page(
-                              DesktopSettingPage.tabKeys[0]);
-                        }
-                      },
-                    ),
-                  ),
               ],
             ),
           );
