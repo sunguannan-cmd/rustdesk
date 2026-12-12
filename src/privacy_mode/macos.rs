@@ -5,8 +5,11 @@ use std::ffi::CString;
 /// 本机设置里配置的隐私页背景图路径；未配置时保持原来的纯黑行为。
 pub const OPTION_OVERLAY_IMAGE: &str = "privacy-overlay-image";
 
+/// 第二档实现：全屏隐私页（可显示自定义画面），与纯黑并列供主控端选择。
+pub const PRIVACY_MODE_IMPL_OVERLAY: &str = "privacy_mode_impl_macos_privacy_page";
+
 extern "C" {
-    fn MacSetPrivacyMode(on: bool) -> bool;
+    fn MacSetPrivacyModeEx(on: bool, overlay: bool) -> bool;
     fn MacSetPrivacyOverlayImage(path: *const std::os::raw::c_char);
 }
 
@@ -15,6 +18,7 @@ pub const PRIVACY_MODE_IMPL: &str = "privacy_mode_impl_macos";
 pub struct PrivacyModeImpl {
     impl_key: String,
     conn_id: i32,
+    overlay: bool,
 }
 
 impl PrivacyModeImpl {
@@ -26,6 +30,7 @@ impl PrivacyModeImpl {
             }
         }
         Self {
+            overlay: impl_key == PRIVACY_MODE_IMPL_OVERLAY,
             impl_key: impl_key.to_owned(),
             conn_id: 0,
         }
@@ -43,7 +48,7 @@ impl PrivacyMode for PrivacyModeImpl {
 
     fn clear(&mut self) {
         unsafe {
-            MacSetPrivacyMode(false);
+            MacSetPrivacyModeEx(false, self.overlay);
         }
         self.conn_id = 0;
     }
@@ -52,7 +57,7 @@ impl PrivacyMode for PrivacyModeImpl {
         if self.check_on_conn_id(conn_id)? {
             return Ok(true);
         }
-        let success = unsafe { MacSetPrivacyMode(true) };
+        let success = unsafe { MacSetPrivacyModeEx(true, self.overlay) };
         if !success {
             return Err(anyhow!("Failed to turn on privacy mode"));
         }
@@ -66,7 +71,7 @@ impl PrivacyMode for PrivacyModeImpl {
         // (see win_topmost_window.rs). macOS currently has a simpler single-mode implementation
         // without the need for such cross-component state synchronization.
         self.check_off_conn_id(conn_id)?;
-        let success = unsafe { MacSetPrivacyMode(false) };
+        let success = unsafe { MacSetPrivacyModeEx(false, self.overlay) };
         if !success {
             return Err(anyhow!("Failed to turn off privacy mode"));
         }
