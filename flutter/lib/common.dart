@@ -2092,7 +2092,12 @@ Future<bool> restoreWindowPosition(WindowType type,
     }
   }
 
-  final size = await _adjustRestoreMainWindowSize(lpos.width, lpos.height);
+  var size = await _adjustRestoreMainWindowSize(lpos.width, lpos.height);
+  if (type == WindowType.Main) {
+    // uistyle: 左栏改为 224 固定宽后，窗口过窄会把右侧内容挤没，给主窗口兜一个下限
+    if (size.width < 720) size = Size(720, size.height);
+    if (size.height < 470) size = Size(size.width, 470);
+  }
   final offsetLeftTop = await _adjustRestoreMainWindowOffset(
     lpos.offsetWidth,
     lpos.offsetHeight,
