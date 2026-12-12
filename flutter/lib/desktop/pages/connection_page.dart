@@ -773,7 +773,8 @@ class _DeviceDetailPaneState extends State<_DeviceDetailPane> {
                           color: textColor),
                     ),
                     const SizedBox(height: 3),
-                    Text('${online ? '在线' : '离线'} · $_platform',
+                    // uistyle: 在线/离线已由右上角角标表达，这里只留平台名，避免重复
+                    Text(_platform,
                         style: TextStyle(fontSize: 13.5, color: muted)),
                   ],
                 ),
@@ -795,7 +796,7 @@ class _DeviceDetailPaneState extends State<_DeviceDetailPane> {
                           shape: BoxShape.circle,
                           color: online
                               ? const Color(0xFF34C759)
-                              : muted.withOpacity(0.6),
+                              : const Color(0xFFE2727A),
                         ),
                       ),
                       const SizedBox(width: 5),
@@ -806,7 +807,7 @@ class _DeviceDetailPaneState extends State<_DeviceDetailPane> {
                           fontWeight: FontWeight.w500,
                           color: online
                               ? const Color(0xFF34C759)
-                              : muted,
+                              : const Color(0xFFE2727A),
                         ),
                       ),
                     ],
@@ -817,10 +818,25 @@ class _DeviceDetailPaneState extends State<_DeviceDetailPane> {
           ),
           const SizedBox(height: 12),
           line,
-          kv(
-            '设备 ID',
-            SelectableText(formatID(widget.peer.id),
-                style: TextStyle(fontSize: 14.5, color: textColor)),
+          // uistyle: 设备 ID 是本页最重要的信息，改成「label 在上、大号数字靠左」，
+          // 字号与设备名一致(17)，比缩成右侧小字更好读也好复制。
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('设备 ID', style: TextStyle(fontSize: 14, color: muted)),
+                const SizedBox(height: 5),
+                SelectableText(
+                  formatID(widget.peer.id),
+                  style: TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w500,
+                      letterSpacing: 0.3,
+                      color: textColor),
+                ),
+              ],
+            ),
           ),
           line,
           kv(
