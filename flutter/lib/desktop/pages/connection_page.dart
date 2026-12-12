@@ -304,7 +304,13 @@ class _ConnectionPageState extends State<ConnectionPage>
   @override
   Widget build(BuildContext context) {
     final isOutgoingOnly = bind.isOutgoingOnly();
-    return Column(
+    return Obx(() {
+      // uistyle: 左栏选中设备后，右侧换成设备详情（照 UU 的「选中即详情」）
+      final selected = stateGlobal.selectedPeer.value;
+      if (selected != null) {
+        return _DeviceDetailPane(key: ValueKey(selected.id), peer: selected);
+      }
+      return Column(
       children: [
         Expanded(
             child: Column(
@@ -326,7 +332,8 @@ class _ConnectionPageState extends State<ConnectionPage>
         if (!isOutgoingOnly) const Divider(height: 1),
         if (!isOutgoingOnly) OnlineStatusWidget()
       ],
-    );
+      );
+    });
   }
 
   /// Callback for the connect button.
@@ -679,5 +686,171 @@ class _ConnectionPageState extends State<ConnectionPage>
     );
     return Container(
         constraints: const BoxConstraints(maxWidth: 600), child: w);
+  }
+}
+
+
+/// uistyle: 右侧设备详情面板。
+/// 布局照 UU：设备名 + 在线状态 / 设备 ID / 连接方式 / 验证密码 / 进入桌面。
+class _DeviceDetailPane extends StatefulWidget {
+  final Peer peer;
+  const _DeviceDetailPane({super.key, required this.peer});
+
+  @override
+  State<_DeviceDetailPane> createState() => _DeviceDetailPaneState();
+}
+
+class _DeviceDetailPaneState extends State<_DeviceDetailPane> {
+  late final TextEditingController _pwdCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _pwdCtrl = TextEditingController(text: widget.peer.password);
+  }
+
+  @override
+  void dispose() {
+    _pwdCtrl.dispose();
+    super.dispose();
+  }
+
+  String get _name {
+    final p = widget.peer;
+    if (p.alias.isNotEmpty) return p.alias;
+    if (p.hostname.isNotEmpty) return p.hostname;
+    return p.id;
+  }
+
+  String get _platform {
+    final p = widget.peer.platform.toLowerCase();
+    if (p.contains('windows')) return 'Windows';
+    if (p.contains('mac') || p.contains('osx')) return 'macOS';
+    if (p.contains('linux')) return 'Linux';
+    if (p.contains('android')) return 'Android';
+    if (p.contains('ios')) return 'iOS';
+    return widget.peer.platform;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final textColor = theme.textTheme.titleLarge?.color;
+    final muted = textColor?.withOpacity(0.45) ?? Colors.grey;
+    final online = widget.peer.online;
+    final line = Divider(height: 1, color: theme.dividerColor.withOpacity(0.5));
+
+    Widget kv(String label, Widget value) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 14),
+          child: Row(
+            children: [
+              Text(label, style: TextStyle(fontSize: 12, color: muted)),
+              const Spacer(),
+              value,
+            ],
+          ),
+        );
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 18, 24, 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w500,
+                          color: textColor),
+                    ),
+                    const SizedBox(height: 3),
+                    Text('${online ? '在线' : '离线'} · $_platform',
+                        style: TextStyle(fontSize: 11.5, color: muted)),
+                  ],
+                ),
+              ),
+              InkWell(
+                onTap: () => stateGlobal.selectedPeer.value = null,
+                borderRadius: BorderRadius.circular(6),
+                child: Padding(
+                  padding: const EdgeInsets.all(4),
+                  child: Icon(Icons.close, size: 15, color: muted),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          line,
+          kv(
+            '设备 ID',
+            SelectableText(formatID(widget.peer.id),
+                style: TextStyle(fontSize: 12.5, color: textColor)),
+          ),
+          line,
+          kv(
+            '连接方式',
+            Text(
+                widget.peer.forceAlwaysRelay ? '中继转发' : 'P2P 直连',
+                style: TextStyle(fontSize: 12.5, color: textColor)),
+          ),
+          line,
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('验证密码', style: TextStyle(fontSize: 12, color: muted)),
+                const SizedBox(height: 8),
+                SizedBox(
+                  height: 38,
+                  child: TextField(
+                    controller: _pwdCtrl,
+                    obscureText: true,
+                    style: const TextStyle(fontSize: 13),
+                    decoration: InputDecoration(
+                      hintText: '输入或粘贴对方提供的密码',
+                      hintStyle: TextStyle(fontSize: 12, color: muted),
+                      isDense: true,
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 10),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          line,
+          const Spacer(),
+          Center(
+            child: SizedBox(
+              height: 38,
+              child: ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 30),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10)),
+                ),
+                onPressed: () {
+                  final pwd = _pwdCtrl.text.trim();
+                  connect(context, widget.peer.id,
+                      password: pwd.isEmpty ? null : pwd,
+                      loginMethod: 'password');
+                },
+                child: const Text('进入桌面'),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
