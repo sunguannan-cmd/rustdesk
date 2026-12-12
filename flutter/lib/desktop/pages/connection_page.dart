@@ -798,9 +798,12 @@ class _DeviceDetailPaneState extends State<_DeviceDetailPane> {
           line,
           kv(
             '连接方式',
-            Text(
-                widget.peer.forceAlwaysRelay ? '中继转发' : 'P2P 直连',
-                style: TextStyle(fontSize: 12.5, color: textColor)),
+            // uistyle: 本部署策略为「取消中继、只走直连」，因此这里不按
+            // forceAlwaysRelay 二选一 —— 那个字段默认 false，会把「实际走了中继」
+            // 的连接也显示成「P2P 直连」，属于拿默认值冒充实测结果。
+            // 首页拿不到链路真实类型（RTT/relay 只有会话建立后才有），
+            // 所以这里只表达部署策略：直连。
+            Text('直连', style: TextStyle(fontSize: 12.5, color: textColor)),
           ),
           line,
           Padding(
