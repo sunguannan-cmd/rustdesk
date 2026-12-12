@@ -82,6 +82,11 @@ const String kWindowEventMoveTabToNewWindow = "move_tab_to_new_window";
 const String kWindowEventGetCachedSessionData = "get_cached_session_data";
 const String kWindowEventOpenMonitorSession = "open_monitor_session";
 
+/// 多机协作模式：轮换操作（只有前台那一路保持原画质、可输入）
+const String kMultiSessionModeRotate = "rotate";
+/// 多机协作模式：并排监看（全部常驻低画质 + 只读）
+const String kMultiSessionModeMonitor = "monitor";
+
 const String kOptionViewStyle = "view_style";
 const String kOptionKeyboardMode = "keyboard_mode";
 const String kOptionScrollStyle = "scroll_style";
