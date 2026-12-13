@@ -6,7 +6,7 @@ name: UIStyle Dart Analyze
 on:
   workflow_dispatch:
   push:
-    branches: [uistyle-check]
+    branches: [uistyle-155]
     paths:
       - ".github/workflows/uistyle-dart-analyze.yml"
       - "flutter/lib/desktop/pages/desktop_home_page.dart"
