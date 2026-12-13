@@ -12,6 +12,8 @@ on:
       - "flutter/lib/desktop/pages/desktop_home_page.dart"
       - "flutter/lib/desktop/pages/connection_page.dart"
       - "flutter/lib/common.dart"
+      - "flutter/lib/common/widgets/peers_view.dart"
+      - "flutter/lib/common/widgets/peer_tab_page.dart"
 
 permissions:
   contents: read
@@ -54,6 +56,8 @@ jobs:
             flutter/lib/desktop/pages/connection_page.dart \
             flutter/lib/desktop/pages/desktop_home_page.dart \
             flutter/lib/common.dart \
+            flutter/lib/common/widgets/peers_view.dart \
+            flutter/lib/common/widgets/peer_tab_page.dart \
             > out/analyze.txt 2>&1 || true
           echo "----- analyze output -----"
           cat out/analyze.txt
