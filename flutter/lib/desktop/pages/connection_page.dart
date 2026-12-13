@@ -736,38 +736,10 @@ class _DeviceDetailPane extends StatefulWidget {
 }
 
 class _DeviceDetailPaneState extends State<_DeviceDetailPane> {
-  // uistyle: 内部使用，界面始终处于「已登录」形态 —— 身份由账号体系带过去，
-  // 右栏不再摆「验证密码」输入框（等价于 UU 登录态下的样子）。
-  // 这里只保留「这台设备存没存过密码」的判断，供「更多」菜单里的清除入口使用；
-  // 发起连接时 password 传 null，Rust 会直接用配置里存着的那个。
-  bool _hasSavedPwd = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadSavedPassword();
-  }
-
-  Future<void> _loadSavedPassword() async {
-    var has = false;
-    try {
-      has = await bind.mainPeerHasPassword(id: widget.peer.id);
-    } catch (e) {
-      debugPrint('mainPeerHasPassword failed: $e');
-    }
-    if (!mounted) return;
-    setState(() => _hasSavedPwd = has);
-  }
-
-  Future<void> _forgetSavedPassword() async {
-    try {
-      await bind.mainForgetPassword(id: widget.peer.id);
-    } catch (e) {
-      debugPrint('mainForgetPassword failed: $e');
-    }
-    if (!mounted) return;
-    setState(() => _hasSavedPwd = false);
-  }
+  // uistyle: 界面始终处于「已登录」形态 —— 身份由账号体系带过去，
+  // 右栏不再摆「验证密码」输入框，也没有「清除已保存密码」这种需要：
+  // 同账号下的设备直接进，密码由账号体系负责，跟本页无关。
+  // 发起连接时 password 传 null，Rust 用配置里存着的那个。
 
   String get _name {
     final p = widget.peer;
@@ -797,14 +769,11 @@ class _DeviceDetailPaneState extends State<_DeviceDetailPane> {
   // connect() 会先做 bind.mainHandleRelayId（把展示用的 ID 换成实际 relay id、
   // 置 forceRelay），再按 desktopType 分发到 connectMainDesktop。绕过它的话，
   // 走中继或需要 ID 重定向的设备会连不上。
-  void _connectMode(
-      {bool file = false, bool cam = false, bool term = false, bool tunnel = false}) {
+  void _connectMode({bool file = false, bool tunnel = false}) {
     connect(
       context,
       widget.peer.id,
       isFileTransfer: file,
-      isViewCamera: cam,
-      isTerminal: term,
       isTcpTunneling: tunnel,
       isRDP: false,
       loginMethod: 'password',
@@ -846,7 +815,7 @@ class _DeviceDetailPaneState extends State<_DeviceDetailPane> {
     final online = widget.peer.online;
     final muted = UU.fg3(context);
 
-    // uistyle: 标题行照实测 —— 左「● 在线」深色胶囊，右设备名，名字后紧跟 ⋮。
+    // uistyle: 标题行照实测 —— 左「● 在线」深色胶囊，右设备名（名字后不再挂 ⋮）。
     // 原来是状态单独一行、名字另起一行，与 UU 差一档层次。
     Widget statusPill() => Container(
           height: 24,
@@ -915,31 +884,9 @@ class _DeviceDetailPaneState extends State<_DeviceDetailPane> {
       );
     }
 
-    // uistyle: 标题行右侧的 ⋮ —— 复制 ID / 摄像头 / 清密码 / 关闭详情走这里。
-    // 功能条最右那个四格「更多」已按产品决定去掉，工具项不再放弹层。
-    Widget moreGrid() => PopupMenuButton<String>(
-          tooltip: '更多',
-          padding: EdgeInsets.zero,
-          position: PopupMenuPosition.under,
-          icon: Icon(Icons.more_horiz, size: 18, color: UU.fg2(context)),
-          onSelected: (v) {
-            if (v == 'copy') {
-              Clipboard.setData(ClipboardData(text: widget.peer.id));
-              showToast('已复制设备 ID');
-            }
-            if (v == 'cam') _connectMode(cam: true);
-            if (v == 'forget') _forgetSavedPassword();
-            if (v == 'close') stateGlobal.selectedPeer.value = null;
-          },
-          itemBuilder: (_) => [
-            const PopupMenuItem(value: 'copy', child: Text('复制设备 ID')),
-            if (online)
-              const PopupMenuItem(value: 'cam', child: Text('摄像头')),
-            if (online && _hasSavedPwd)
-              const PopupMenuItem(value: 'forget', child: Text('清除已保存密码')),
-            const PopupMenuItem(value: 'close', child: Text('关闭详情')),
-          ],
-        );
+    // uistyle: 标题行右侧不再挂 ⋮ 菜单。
+    // 复制 ID（同账号下不需要）、摄像头（用不上）、清除已保存密码（密码归账号体系）、
+    // 关闭详情（切左栏设备即可）四项经确认全部无用，整块去掉。
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(20, 14, 18, 18),
@@ -961,8 +908,6 @@ class _DeviceDetailPaneState extends State<_DeviceDetailPane> {
                       color: UU.fg(context)),
                 ),
               ),
-              const SizedBox(width: 2),
-              moreGrid(),
             ],
           ),
           const SizedBox(height: 14),
