@@ -37,9 +37,17 @@ const double _kContentHSubMargin = _kContentHMargin + 33;
 const double _kCheckBoxLeftMargin = 10;
 const double _kRadioLeftMargin = 10;
 const double _kListViewBottomMargin = 15;
-const double _kTitleFontSize = 20;
-const double _kContentFontSize = 15;
+// uistyle: 设置页原来用 20/15 两档字号 + 蓝色大标题，比界面其余部分粗一号，
+// 进来会明显觉得是另一套 UI。统一压到 15/13.5，和右栏仪表盘、左栏列表同档。
+const double _kTitleFontSize = 15;
+const double _kContentFontSize = 13.5;
 const Color _accentColor = MyTheme.accent;
+
+// uistyle: 统一取「次级文字色」，各控件不再各自 null 用默认黑。
+Color _mutedText(BuildContext context) {
+  final c = Theme.of(context).textTheme.titleLarge?.color ?? Colors.black;
+  return c.withOpacity(0.55);
+}
 const String _kSettingPageControllerTag = 'settingPageController';
 const String _kSettingPageTabKeyTag = 'settingPageTabKey';
 
@@ -309,10 +317,10 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
     final settingsText = Text(
       translate('Settings'),
       textAlign: TextAlign.left,
-      style: const TextStyle(
-        color: _accentColor,
-        fontSize: _kTitleFontSize,
-        fontWeight: FontWeight.w400,
+      style: TextStyle(
+        color: Theme.of(context).textTheme.titleLarge?.color,
+        fontSize: 14,
+        fontWeight: FontWeight.w600,
       ),
     );
     return Row(
@@ -369,25 +377,32 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
             }
             selectedTab.value = tab.key;
           },
-          child: Row(children: [
-            Container(
-              width: 4,
-              height: _kTabHeight * 0.7,
-              color: selected ? _accentColor : null,
-            ),
-            Icon(
-              selected ? tab.selected : tab.unselected,
-              color: selected ? _accentColor : null,
-              size: 20,
-            ).marginOnly(left: 13, right: 10),
-            Text(
-              translate(tab.label),
-              style: TextStyle(
-                  color: selected ? _accentColor : null,
-                  fontWeight: FontWeight.w400,
-                  fontSize: _kContentFontSize),
-            ),
-          ]),
+          // uistyle: 照界面其余处的选中态 —— 浅蓝圆角底 + 文字加粗，
+          // 不再用「蓝色竖条 + 蓝字」那套老写法。
+          child: Container(
+            margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            decoration: selected
+                ? BoxDecoration(
+                    color: _accentColor.withOpacity(0.10),
+                    borderRadius: BorderRadius.circular(6),
+                  )
+                : null,
+            child: Row(children: [
+              Icon(
+                selected ? tab.selected : tab.unselected,
+                color: selected ? _accentColor : _mutedText(context),
+                size: 17,
+              ).marginOnly(right: 9),
+              Text(
+                translate(tab.label),
+                style: TextStyle(
+                    color: selected ? _accentColor : _mutedText(context),
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                    fontSize: _kContentFontSize),
+              ),
+            ]),
+          ),
         ),
       );
     });
@@ -2721,12 +2736,25 @@ Widget _Card(
     {required String title,
     required List<Widget> children,
     List<Widget>? title_suffix}) {
+  // uistyle: 原来每张卡写死 540 宽，窗口压窄（620）时会横向溢出；
+  // 改成「最多 540、可随可用宽度收缩」，并用 Builder 拿到 context 画描边。
   return Row(
     children: [
       Flexible(
-        child: SizedBox(
-          width: _kCardFixedWidth,
-          child: Card(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: _kCardFixedWidth),
+          child: Builder(
+              builder: (context) => Card(
+            elevation: 0,
+            margin: EdgeInsets.zero,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+              side: BorderSide(
+                color: (Theme.of(context).textTheme.titleLarge?.color ??
+                        Colors.black)
+                    .withOpacity(0.08),
+              ),
+            ),
             child: Column(
               children: [
                 Row(
@@ -2735,8 +2763,10 @@ Widget _Card(
                         child: Text(
                       translate(title),
                       textAlign: TextAlign.start,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: _kTitleFontSize,
+                        fontWeight: FontWeight.w600,
+                        color: Theme.of(context).textTheme.titleLarge?.color,
                       ),
                     )),
                     ...?title_suffix
@@ -2747,6 +2777,7 @@ Widget _Card(
               ],
             ).marginOnly(bottom: 10),
           ).marginOnly(left: _kCardLeftMargin, top: 15),
+          ),
         ),
       ),
     ],
