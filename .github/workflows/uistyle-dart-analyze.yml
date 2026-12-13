@@ -9,6 +9,9 @@ on:
     branches: [uistyle-155]
     paths:
       - ".github/workflows/uistyle-dart-analyze.yml"
+      - "flutter/lib/desktop/pages/desktop_home_page.dart"
+      - "flutter/lib/desktop/pages/connection_page.dart"
+      - "flutter/lib/common.dart"
 
 permissions:
   contents: read
