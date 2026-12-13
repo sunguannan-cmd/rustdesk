@@ -1085,6 +1085,17 @@ jobs:
         if: ${{ matrix.job.arch == 'aarch64' }}
         run: flutter config --no-enable-swift-package-manager
 
+      - name: Pin CocoaPods 1.16.1 (CDN trunk)
+        # uistyle: runner 镜像自带的 CocoaPods 1.17.0 不再把 https://cdn.cocoapods.org/ 当 CDN 源，
+        # `pod install` 会去 git clone 它，然后报 "repository 'https://cdn.cocoapods.org/' not found"，
+        # macOS 包直接构建失败。CDN 的 CocoaPods-version.yml 里 last 也是 1.16.1，
+        # 所以钉到 1.16.1，并把它的 bin 放到 PATH 最前面。
+        run: |
+          gem install cocoapods -v 1.16.1 --no-document --user-install
+          POD_BIN="$(ruby -e 'print Gem.user_dir')/bin"
+          echo "$POD_BIN" >> "$GITHUB_PATH"
+          "$POD_BIN/pod" --version
+
       - name: Patch flutter
         # Flutter 3.44 (arm64) already has this dropdown fix.
         if: ${{ matrix.job.arch == 'x86_64' }}
