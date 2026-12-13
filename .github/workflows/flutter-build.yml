@@ -1221,6 +1221,26 @@ jobs:
           # Opt-in, and its macOS tests run nowhere else.
           cargo test --locked --release -p clipboard --features unix-file-copy-paste
 
+      - name: Consistent ad-hoc resigning for unsigned build
+        if: env.UPLOAD_ARTIFACT == 'true'
+        run: |
+          APP=./flutter/build/macos/Build/Products/Release/RustDesk.app
+          # Why this exists: Xcode/Flutter signs the main binary ad-hoc WITH the hardened
+          # runtime (CodeDirectory flags 0x10002), while FlutterMacOS.framework inside the
+          # bundle still carries the prebuilt ad-hoc signature from the Flutter SDK cache
+          # (flags 0x2). On current macOS, dyld then refuses to load it:
+          #   "Library not loaded: @rpath/FlutterMacOS.framework/... "
+          #   "code signature ... not valid for use in process: mapping process and mapped
+          #    file (non-platform) have different Team IDs"
+          # i.e. the produced .app crashes on launch. Re-signing the whole bundle in one
+          # pass WITHOUT --options runtime makes every nested code object ad-hoc and
+          # non-hardened, so library validation no longer applies. This step only touches
+          # the unsigned artifact path; the signed path below keeps the hardened runtime
+          # because notarization requires it.
+          codesign --force --deep --sign - "$APP"
+          codesign --verify --deep --strict "$APP"
+          codesign -dvvv "$APP/Contents/MacOS/RustDesk" 2>&1 | grep -E "^CodeDirectory" || true
+
       - name: create unsigned dmg
         if: env.UPLOAD_ARTIFACT == 'true'
         run: |
