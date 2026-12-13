@@ -762,6 +762,9 @@ class _RemotePageState extends State<RemotePage>
   @override
   Future<void> dispose() async {
     final closeSession = closeSessionOnDispose.remove(widget.id) ?? true;
+    // uistyle: 会话结束还没执行过的「观看模式/重启」意图一并作废，
+    // 免得连接失败后下一次正常连接被意外切成仅观看。
+    UUConnectIntent.clear(widget.id);
 
     // https://github.com/flutter/flutter/issues/64935
     if (isMacOS) {
