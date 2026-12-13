@@ -23,7 +23,6 @@ import '../../models/platform_model.dart';
 import '../../desktop/widgets/material_mod_popup_menu.dart' as mod_menu;
 import '../../desktop/widgets/uu_all_devices.dart';
 import '../../desktop/widgets/uu_kit.dart';
-import '../../desktop/widgets/uu_quick_launch.dart';
 
 class OnlineStatusWidget extends StatefulWidget {
   const OnlineStatusWidget({Key? key, this.onSvcStatusChanged})
@@ -812,12 +811,34 @@ class _DeviceDetailPaneState extends State<_DeviceDetailPane> {
     );
   }
 
-  bool get _isLocal {
-    try {
-      return widget.peer.id == gFFI.serverModel.serverId.text;
-    } catch (_) {
-      return false;
-    }
+  // uistyle: 「观看模式」= 连上之后切仅观看。RustDesk 没有「只读连接」参数，
+  // 只有会话内的 sessionToggleOption(view-only)，所以先登记意图再连接。
+  void _connectViewOnly() {
+    UUConnectIntent.requestViewOnly(widget.peer.id);
+    _connectMode();
+  }
+
+  // uistyle: 「重启」同理只能会话内做（sessionRestartRemoteDevice），要先连上；
+  // 对端若没开「允许远程重启」，Rust 侧会忽略这条指令，连接不会断。
+  Future<void> _confirmRestart() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('重启设备'),
+        content: Text('连接后将重启「$_name」，重启期间画面会中断。'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('取消')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('重启')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    UUConnectIntent.requestRestart(widget.peer.id);
+    _connectMode();
   }
 
   @override
@@ -894,13 +915,13 @@ class _DeviceDetailPaneState extends State<_DeviceDetailPane> {
       );
     }
 
-    // uistyle: 「更多」网格按钮 —— 实测功能条最右是一枚四格图标，不是文字项。
+    // uistyle: 标题行右侧的 ⋮ —— 复制 ID / 摄像头 / 清密码 / 关闭详情走这里。
+    // 功能条最右那个四格「更多」已按产品决定去掉，工具项不再放弹层。
     Widget moreGrid() => PopupMenuButton<String>(
           tooltip: '更多',
           padding: EdgeInsets.zero,
           position: PopupMenuPosition.under,
-          icon: Icon(Icons.grid_view_rounded,
-              size: 16, color: UU.fg2(context)),
+          icon: Icon(Icons.more_horiz, size: 18, color: UU.fg2(context)),
           onSelected: (v) {
             if (v == 'copy') {
               Clipboard.setData(ClipboardData(text: widget.peer.id));
@@ -1037,16 +1058,17 @@ class _DeviceDetailPaneState extends State<_DeviceDetailPane> {
                   ),
                   child: Row(
                     children: [
+                      // uistyle: 只保留四项（终端、关机按产品决定不做），
+                      // 右侧不再放「更多」格子 —— 弹层一并砍掉。
                       barItem(Icons.folder_outlined, '文件传输',
                           online ? () => _connectMode(file: true) : null),
                       barItem(Icons.play_circle_outline, '观看模式',
-                          online ? () => _connectMode() : null),
+                          online ? _connectViewOnly : null),
                       barItem(Icons.settings_ethernet, '端口映射',
                           online ? () => _connectMode(tunnel: true) : null),
-                      barItem(Icons.terminal, '终端',
-                          online ? () => _connectMode(term: true) : null,
+                      barItem(Icons.restart_alt_rounded, '重启',
+                          online ? _confirmRestart : null,
                           divider: false),
-                      SizedBox(width: 48, child: moreGrid()),
                     ],
                   ),
                 ),
@@ -1054,11 +1076,6 @@ class _DeviceDetailPaneState extends State<_DeviceDetailPane> {
             ),
           ),
           const SizedBox(height: 18),
-          UUQuickLaunch(
-            peerId: widget.peer.id,
-            online: online,
-            isLocal: _isLocal,
-          ),
         ],
       ),
     );
