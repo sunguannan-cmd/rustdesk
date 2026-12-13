@@ -2,8 +2,14 @@ name: UIStyle Dart Parse Check
 
 # uistyle: 只为验证改动的 Dart 文件能不能被解析 —— 不用等 45 分钟 macOS 完整构建。
 # 每个文件单独一步，日志取不到时也能从「哪一步失败」定位文件。
+# 该工作流只存在于 uistyle-155 分支，workflow_dispatch 需要默认分支上也有才能手动点，
+# 所以这里加一个只对本文件生效的 push 触发，改这个文件就等于跑一次。
 on:
   workflow_dispatch:
+  push:
+    branches: [uistyle-155]
+    paths:
+      - ".github/workflows/uistyle-dart-check.yml"
 
 jobs:
   parse:
