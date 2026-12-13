@@ -1166,28 +1166,26 @@ class _TabState extends State<_Tab> with RestorationMixin {
           restoreHover.value = value;
         },
         onTap: () => widget.onTap(),
+        // uistyle: 页签改成圆角胶囊。
+        // 原来是通高矩形块、选中整块铺色 —— 顶栏看着像一块块方板，跟界面其它
+        // 圆角元素不搭（用户会直接感到「顶部是直角」）。这里不再用底部边线做
+        // 选中态（圆角 + 下划线会双重高亮），只保留圆角底色，高度收 8px 留出
+        // 上下呼吸，整条顶栏高度不变，不会挤压窗口拖拽区。
         child: Container(
-            decoration: isSelected && widget.selectedBorderColor != null
-                ? BoxDecoration(
-                    border: Border(
-                      bottom: BorderSide(
-                        color: widget.selectedBorderColor!,
-                        width: 1,
-                      ),
-                    ),
-                  )
-                : null,
-            child: Container(
-              color: isSelected
-                  ? widget.selectedTabBackgroundColor
-                  : widget.unSelectedTabBackgroundColor,
-              child: Row(
-                children: [
-                  SizedBox(
-                      // _kTabBarHeight also displays normally
-                      height: _showTabBarBottomDivider(widget.tabType)
-                          ? _kTabBarHeight - 1
-                          : _kTabBarHeight,
+            decoration: null,
+            child: Row(
+              children: [
+                Container(
+                  margin:
+                      const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: isSelected
+                        ? widget.selectedTabBackgroundColor
+                        : widget.unSelectedTabBackgroundColor,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: SizedBox(
+                      height: _kTabBarHeight - 8,
                       child: Row(
                           crossAxisAlignment: CrossAxisAlignment.center,
                           children: [
@@ -1198,17 +1196,17 @@ class _TabState extends State<_Tab> with RestorationMixin {
                                   onClose: () => widget.onClose(),
                                 )))
                           ])).paddingOnly(left: 10, right: 5),
-                  Offstage(
-                    offstage: !showDivider,
-                    child: VerticalDivider(
-                      width: 1,
-                      indent: _kDividerIndent,
-                      endIndent: _kDividerIndent,
-                      color: MyTheme.tabbar(context).dividerColor,
-                    ),
-                  )
-                ],
-              ),
+                ),
+                Offstage(
+                  offstage: !showDivider,
+                  child: VerticalDivider(
+                    width: 1,
+                    indent: _kDividerIndent,
+                    endIndent: _kDividerIndent,
+                    color: MyTheme.tabbar(context).dividerColor,
+                  ),
+                )
+              ],
             )),
       ),
     );
