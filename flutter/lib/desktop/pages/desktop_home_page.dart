@@ -87,6 +87,10 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     final textColor = Theme.of(context).textTheme.titleLarge?.color;
     final muted = textColor?.withOpacity(0.45) ?? Colors.grey;
     final bg = Theme.of(context).colorScheme.background;
+    // uistyle: 照 UU —— 左栏比右栏低一档亮度，形成"导航灰 / 内容白"的分层。
+    // 用 textColor 叠极低透明度而不是写死灰值，深色主题下会自动变成"略微提亮"。
+    final paneBg = Color.alphaBlend(
+        (textColor ?? Colors.black).withOpacity(0.035), bg);
 
     IconData platformIcon(String platform) {
       final p = platform.toLowerCase();
@@ -115,7 +119,8 @@ class _DesktopHomePageState extends State<DesktopHomePage>
         child: Container(
           height: 38,
           margin: const EdgeInsets.symmetric(horizontal: 6),
-          padding: const EdgeInsets.symmetric(horizontal: 10),
+          // uistyle: 与设备行的图标列对齐（设备行多了竖条+在线点两段占位）
+          padding: const EdgeInsets.symmetric(horizontal: 23),
           child: Row(
             children: [
               Icon(icon, size: 17, color: muted),
@@ -133,103 +138,92 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       );
     }
 
-    // 设备项：平台图标 + 右下角在线点 + 名称/ID 两行，右侧一键新窗口。
+    // 设备项：照 UU —— 在线点 / 图标 / 单行名称，选中行左侧一条蓝竖条。
+    // 去掉了原先的 ID 副行：列表只回答「哪台、在不在线」，ID 归详情页。
     Widget deviceItem(Peer peer) {
       final name = peer.alias.isNotEmpty
           ? peer.alias
           : (peer.hostname.isNotEmpty ? peer.hostname : peer.id);
-      return InkWell(
-        onTap: () {
-          // uistyle: 单击选中 → 右侧显示设备详情；再点已选中的那台则取消，
-          // 右栏回到「输入对方 ID」的原始形态（这是去掉右上角 × 后的关闭入口）
-          final cur = stateGlobal.selectedPeer.value;
-          stateGlobal.selectedPeer.value = (cur?.id == peer.id) ? null : peer;
-        },
-        borderRadius: BorderRadius.circular(8),
-        child: Obx(() => Container(
-          height: 50,
-          margin: const EdgeInsets.symmetric(horizontal: 6),
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          decoration: BoxDecoration(
-            color: stateGlobal.selectedPeer.value?.id == peer.id
-                ? muted.withOpacity(0.12)
-                : null,
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Row(
-            children: [
-              SizedBox(
-                width: 24,
-                height: 24,
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    Container(
-                      width: 24,
-                      height: 24,
-                      decoration: BoxDecoration(
-                        color: muted.withOpacity(0.12),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Icon(platformIcon(peer.platform),
-                          size: 15, color: textColor),
-                    ),
-                    Positioned(
-                      right: -1,
-                      bottom: -1,
-                      child: Container(
-                        width: 7,
-                        height: 7,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: peer.online
-                              ? const Color(0xFF34C759)
-                              : muted.withOpacity(0.5),
-                          border: Border.all(color: bg, width: 1.5),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      name,
-                      style: TextStyle(fontSize: 14.5, color: textColor),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 1),
-                    Text(
-                      peer.id,
-                      style: TextStyle(fontSize: 13, color: muted),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
-                ),
-              ),
-              // 多机并行：为该设备单独开一个会话窗口，主控可同时挂多台
-              if (peer.online)
-                Tooltip(
-                  message: '在新窗口打开',
-                  child: InkResponse(
-                    onTap: () => rustDeskWinManager.newRemoteDesktop(peer.id),
-                    radius: 13,
-                    child: Padding(
-                      padding: const EdgeInsets.all(3),
-                      child: Icon(Icons.open_in_new,
-                          size: 15, color: muted.withOpacity(0.75)),
-                    ),
+      return Obx(() {
+        final selected = stateGlobal.selectedPeer.value?.id == peer.id;
+        return InkWell(
+          onTap: () {
+            // uistyle: 单击选中 → 右侧显示设备详情；再点已选中的那台则取消，
+            // 右栏回到「输入对方 ID」的原始形态（这是去掉右上角 × 后的关闭入口）
+            final cur = stateGlobal.selectedPeer.value;
+            stateGlobal.selectedPeer.value = (cur?.id == peer.id) ? null : peer;
+          },
+          borderRadius: BorderRadius.circular(6),
+          child: Container(
+            height: 38,
+            margin: const EdgeInsets.symmetric(horizontal: 6),
+            decoration: BoxDecoration(
+              color: selected ? textColor?.withOpacity(0.06) : null,
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: Row(
+              children: [
+                // 选中指示：3px 蓝竖条 —— UU 的选中语言，比整行淡底更好认
+                Container(
+                  width: 3,
+                  height: 20,
+                  decoration: BoxDecoration(
+                    color: selected ? MyTheme.accent : Colors.transparent,
+                    borderRadius: BorderRadius.circular(2),
                   ),
                 ),
-            ],
+                const SizedBox(width: 6),
+                // 在线点常驻占位：离线时透明，保证所有行的图标列对齐
+                Container(
+                  width: 6,
+                  height: 6,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: peer.online
+                        ? const Color(0xFF34C759)
+                        : Colors.transparent,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  width: 24,
+                  height: 24,
+                  decoration: BoxDecoration(
+                    color: peer.online
+                        ? muted.withOpacity(0.12)
+                        : muted.withOpacity(0.07),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Icon(platformIcon(peer.platform),
+                      size: 15, color: peer.online ? textColor : muted),
+                ),
+                const SizedBox(width: 9),
+                Expanded(
+                  child: Text(
+                    name,
+                    style: TextStyle(fontSize: 14.5, color: textColor),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                // 多机并行：为该设备单独开一个会话窗口，主控可同时挂多台
+                if (peer.online)
+                  Tooltip(
+                    message: '在新窗口打开',
+                    child: InkResponse(
+                      onTap: () => rustDeskWinManager.newRemoteDesktop(peer.id),
+                      radius: 13,
+                      child: Padding(
+                        padding: const EdgeInsets.all(3),
+                        child: Icon(Icons.open_in_new,
+                            size: 15, color: muted.withOpacity(0.75)),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
-        )),
-      );
+        );
+      });
     }
 
     /// 多机协作：在线设备各开一个会话窗口（上限 4 台）。
@@ -264,7 +258,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
           }
           return Container(
             width: isIncomingOnly ? 284.0 : 248.0,
-            color: bg,
+            color: paneBg,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
