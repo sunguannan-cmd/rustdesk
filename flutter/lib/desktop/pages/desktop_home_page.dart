@@ -907,6 +907,23 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     // 启动时触发这次加载，导致列表永远是空的（显示「暂无最近设备」）。
     // 这里在首页初始化时主动拉一次；连上设备后 Rust 侧会自己再推一次。
     bind.mainLoadRecentPeers();
+    // uistyle: 首次使用（这台机器还没有任何成员）时自动拉起建管理员。
+    // 照 UU 的形态：不做强制登录门，只是把「第一次打开要先建个管理员」这一步
+    // 主动呈现出来；建完之后就再也不弹，之后登录走右上角头像。
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted || bind.isOutgoingOnly()) return;
+      if (!accountStore.loaded.value) {
+        await accountStore.load();
+      }
+      if (!mounted) return;
+      if (accountStore.members.isEmpty) {
+        showDialog(
+          context: context,
+          barrierDismissible: false,
+          builder: (_) => const UUAccountDialog(),
+        );
+      }
+    });
     _updateTimer = periodic_immediate(const Duration(seconds: 1), () async {
       await gFFI.serverModel.fetchID();
       final error = await bind.mainGetError();
