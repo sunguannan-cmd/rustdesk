@@ -5,6 +5,10 @@ on:
     # schedule build every night
     - cron: "0 0 * * *"
   workflow_dispatch:
+  # uistyle: 这个分支上的手动 dispatch 弹窗里切分支不可靠，
+  # 加一条只对 uistyle-155 生效的 push 触发，推这个文件就等于跑一次完整构建。
+  push:
+    branches: [uistyle-155]
 
 jobs:
   run-flutter-nightly-build:
