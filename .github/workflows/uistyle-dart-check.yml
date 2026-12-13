@@ -1,0 +1,27 @@
+name: UIStyle Dart Parse Check
+
+# uistyle: 只为验证改动的 Dart 文件能不能被解析 —— 不用等 45 分钟 macOS 完整构建。
+# 每个文件单独一步，日志取不到时也能从「哪一步失败」定位文件。
+on:
+  workflow_dispatch:
+
+jobs:
+  parse:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install flutter
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+        with:
+          channel: "stable"
+          flutter-version: "3.44.9"
+
+      - name: check connection_page
+        run: dart format --output=none --show=none flutter/lib/desktop/pages/connection_page.dart
+
+      - name: check desktop_home_page
+        run: dart format --output=none --show=none flutter/lib/desktop/pages/desktop_home_page.dart
+
+      - name: check common
+        run: dart format --output=none --show=none flutter/lib/common.dart
