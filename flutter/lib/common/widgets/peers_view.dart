@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:collection';
 
 import 'package:dynamic_layouts/dynamic_layouts.dart';
 import 'package:flutter/foundation.dart';
@@ -54,6 +53,21 @@ class PeersModelName {
 /// for peer search text, global obs value
 final peerSearchText = "".obs;
 
+/// uistyle: 在线状态筛选 —— all / online / offline。
+/// 与搜索、排序并列作用在同一个列表上，不改动底层数据与排序结果。
+///
+/// 按 tab 分开记住：在「最近」筛了「在线」，切到「收藏」不该跟着一起筛空；
+/// 切回来时再恢复本 tab 上次选的那档。key 用 PeerTabIndex.index。
+final Map<int, RxString> _statusFilterByTab = {};
+
+RxString statusFilterOfTab(int tabIndex) =>
+    _statusFilterByTab.putIfAbsent(tabIndex, () => 'all'.obs);
+
+/// 当前 tab 的筛选值。chip 与列表都读同一个 getter，
+/// 所以切换 tab 时读到的自然是这个 tab 自己记住的那一档。
+RxString get peerStatusFilter =>
+    statusFilterOfTab(gFFI.peerTabModel.currentTab);
+
 /// for peer sort, global obs value
 RxString? _peerSort;
 RxString get peerSort {
@@ -62,10 +76,121 @@ RxString get peerSort {
 }
 
 // list for listener
-RxList<RxString> get obslist => [peerSearchText, peerSort].obs;
+RxList<RxString> get obslist => [peerSearchText, peerSort, peerStatusFilter].obs;
 
 final peerSearchTextController =
     TextEditingController(text: peerSearchText.value);
+
+/// uistyle: 列表空态卡片。
+/// 原来只有一个哭脸 + 一行灰字，既没说明为什么空，也没给出路；
+/// 现在按 tab 给「图标 + 标题 + 原因 + 一个能点的动作」，尺寸压得比较小，
+/// 因为这块在右栏下半部分，窗口不高时可用高度常常只有一百多。
+class _PeerEmptyState extends StatelessWidget {
+  const _PeerEmptyState({required this.loadEvent});
+
+  final String loadEvent;
+
+  @override
+  Widget build(BuildContext context) {
+    final textColor = Theme.of(context).textTheme.titleLarge?.color;
+    final muted = textColor?.withOpacity(0.45) ?? Colors.grey;
+
+    var icon = Icons.devices_other;
+    var title = '还没有常用设备';
+    var detail = '连接过的设备会留在「最近」，也可以直接输入对方 ID';
+    var action = '刷新';
+    VoidCallback onAction = () => bind.mainLoadRecentPeers();
+    switch (loadEvent) {
+      case LoadEvent.favorite:
+        icon = Icons.star_border_rounded;
+        title = '收藏夹还是空的';
+        detail = '在设备上右键「加入收藏」，常用设备就不用每次输 ID';
+        action = '刷新';
+        onAction = () => bind.mainLoadFavPeers();
+        break;
+      case LoadEvent.lan:
+        icon = Icons.wifi_tethering;
+        title = '没有发现局域网设备';
+        detail = '确认对方与本机在同一网段，并已打开「启用局域网发现」';
+        action = '重新扫描';
+        onAction = () {
+          bind.mainLoadLanPeers();
+          bind.mainDiscover();
+        };
+        break;
+      case LoadEvent.addressBook:
+        icon = Icons.contacts_outlined;
+        title = '通讯录还没有设备';
+        detail = '登录账号后同步通讯录，或让对方把设备共享给你';
+        action = '重新同步';
+        // pullAb 的 force 与 quiet 都是 required，缺一个就编译不过
+        onAction = () =>
+            gFFI.abModel.pullAb(force: ForcePullAb.listAndCurrent, quiet: false);
+        break;
+      case LoadEvent.group:
+        icon = Icons.groups_outlined;
+        title = '这个分组还没有设备';
+        detail = '在管理端把设备加入分组后，这里会同步显示';
+        action = '刷新';
+        onAction = () => gFFI.groupModel.pull(force: true);
+        break;
+      default:
+        icon = Icons.devices_other;
+        title = '还没有常用设备';
+        detail = '连接过的设备会留在「最近」，也可以直接输入对方 ID';
+        action = '刷新';
+        onAction = () => bind.mainLoadRecentPeers();
+    }
+
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                color: muted.withOpacity(0.08),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, size: 21, color: muted),
+            ),
+            const SizedBox(height: 10),
+            Text(title,
+                style: TextStyle(
+                    fontSize: 14, fontWeight: FontWeight.w600, color: textColor)),
+            const SizedBox(height: 4),
+            Text(
+              detail,
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 12.5, color: muted, height: 1.5),
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              height: 28,
+              child: OutlinedButton(
+                onPressed: onAction,
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: MyTheme.accent,
+                  side: BorderSide(color: MyTheme.accent.withOpacity(0.35)),
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  minimumSize: Size.zero,
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(6)),
+                ),
+                child: Text(action,
+                    style: const TextStyle(
+                        fontSize: 12.5, fontWeight: FontWeight.w500)),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
 
 class _PeersView extends StatefulWidget {
   final Peers peers;
@@ -89,12 +214,6 @@ class _PeersView extends StatefulWidget {
 class _PeersViewState extends State<_PeersView>
     with WindowListener, WidgetsBindingObserver {
   static const int _maxQueryCount = 3;
-  final HashMap<String, String> _emptyMessages = HashMap.from({
-    LoadEvent.recent: 'empty_recent_tip',
-    LoadEvent.favorite: 'empty_favorite_tip',
-    LoadEvent.lan: 'empty_lan_tip',
-    LoadEvent.addressBook: 'empty_address_book_tip',
-  });
   final space = (isDesktop || isWebDesktop) ? 12.0 : 8.0;
   final _curPeers = <String>{};
   var _lastChangeTime = DateTime.now();
@@ -187,27 +306,7 @@ class _PeersViewState extends State<_PeersView>
       child: Consumer<Peers>(builder: (context, peers, child) {
         if (peers.peers.isEmpty) {
           gFFI.peerTabModel.setCurrentTabCachedPeers([]);
-          return Center(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(
-                  Icons.sentiment_very_dissatisfied_rounded,
-                  color: Theme.of(context).tabBarTheme.labelColor,
-                  size: 40,
-                ).paddingOnly(bottom: 10),
-                Text(
-                  translate(
-                    _emptyMessages[widget.peers.loadEvent] ?? 'Empty',
-                  ),
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: Theme.of(context).tabBarTheme.labelColor,
-                  ),
-                ),
-              ],
-            ),
-          );
+          return _PeerEmptyState(loadEvent: widget.peers.loadEvent);
         } else {
           return _buildPeersView(peers);
         }
@@ -236,6 +335,46 @@ class _PeersViewState extends State<_PeersView>
           if (snapshot.hasData) {
             var peers = snapshot.data!;
             if (peers.length > 1000) peers = peers.sublist(0, 1000);
+            // uistyle: 搜索/筛选之后的空结果 —— 原来这里直接给一个空列表，
+            // 界面上就是一片白，看不出是"筛没了"还是"没数据"。
+            if (peers.isEmpty) {
+              // 被筛空时也要同步缓存列表，否则多选/批量删除仍会作用在
+              // 上一份可见列表（已看不见却还能被删）
+              gFFI.peerTabModel.setCurrentTabCachedPeers([]);
+              final textColor = Theme.of(context).textTheme.titleLarge?.color;
+              final muted = textColor?.withOpacity(0.45) ?? Colors.grey;
+              final hasFilter = peerStatusFilter.value != 'all' ||
+                  peerSearchText.value.trim().isNotEmpty;
+              return Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.search_off_rounded, size: 26, color: muted),
+                    const SizedBox(height: 8),
+                    Text('没有匹配的设备',
+                        style: TextStyle(fontSize: 13.5, color: textColor)),
+                    if (hasFilter) ...[
+                      const SizedBox(height: 3),
+                      Text('换个关键词，或切回「全部」',
+                          style: TextStyle(fontSize: 12, color: muted)),
+                      const SizedBox(height: 6),
+                      TextButton(
+                        onPressed: () {
+                          peerSearchTextController.clear();
+                          peerSearchText.value = '';
+                          peerStatusFilter.value = 'all';
+                        },
+                        style: TextButton.styleFrom(
+                            minimumSize: const Size(0, 28),
+                            padding: const EdgeInsets.symmetric(horizontal: 12)),
+                        child: const Text('清除筛选',
+                            style: TextStyle(fontSize: 12.5)),
+                      ),
+                    ],
+                  ],
+                ),
+              );
+            }
             gFFI.peerTabModel.setCurrentTabCachedPeers(peers);
             buildOnePeer(Peer peer, bool isPortrait) {
               final visibilityChild = VisibilityDetector(
@@ -303,7 +442,8 @@ class _PeersViewState extends State<_PeersView>
             );
           }
         },
-        future: matchPeers(filters[0].value, filters[1].value, peers.peers),
+        future: matchPeers(filters[0].value, filters[1].value, peers.peers,
+            status: filters[2].value),
       );
     }, obslist);
 
@@ -359,9 +499,17 @@ class _PeersViewState extends State<_PeersView>
   }
 
   Future<List<Peer>>? matchPeers(
-      String searchText, String sortedBy, List<Peer> peers) async {
+      String searchText, String sortedBy, List<Peer> peers,
+      {String status = 'all'}) async {
     if (widget.peerFilter != null) {
       peers = peers.where((peer) => widget.peerFilter!(peer)).toList();
+    }
+
+    // uistyle: 先按在线状态筛，再排序 —— 筛选只改展示，不动数据源
+    if (status == 'online') {
+      peers = peers.where((peer) => peer.online).toList();
+    } else if (status == 'offline') {
+      peers = peers.where((peer) => !peer.online).toList();
     }
 
     // fallback to id sorting

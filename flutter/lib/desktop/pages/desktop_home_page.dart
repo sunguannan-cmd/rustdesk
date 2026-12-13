@@ -44,6 +44,10 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   // 只用一次，用户点过 × 关闭详情后不再强塞回来。
   bool _autoSelectedOnce = false;
 
+  // uistyle: 照 UU 的分组折叠 —— 左栏两组各自可收起，默认都展开。
+  bool _devicesGroupOpen = true;
+  bool _helpGroupOpen = true;
+
   @override
   bool get wantKeepAlive => true;
   var systemError = '';
@@ -56,7 +60,6 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   Timer? _updateTimer;
   bool isCardClosed = false;
 
-  final RxBool _editHover = false.obs;
   final RxBool _block = false.obs;
 
   final GlobalKey _childKey = GlobalKey();
@@ -92,6 +95,14 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     final paneBg = Color.alphaBlend(
         (textColor ?? Colors.black).withOpacity(0.035), bg);
 
+    // uistyle: 左栏宽度跟着窗口走 —— 固定 248 在窄窗口里会把右栏挤到 400 以下
+    // （四连每格不足 90px，文字开始省略号）。按 30% 收缩，卡在 192–248：
+    // 620 宽时 192 + 右栏 427，四连每格仍有 ~99px；900 宽以上回到 248 封顶。
+    final winWidth = MediaQuery.of(context).size.width;
+    final leftWidth = isIncomingOnly
+        ? 284.0
+        : (winWidth * 0.30).clamp(192.0, 248.0).toDouble();
+
     IconData platformIcon(String platform) {
       final p = platform.toLowerCase();
       if (p.contains('windows')) return Icons.desktop_windows;
@@ -102,71 +113,173 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       return Icons.devices;
     }
 
+    // uistyle: 平台徽标 —— Windows 画四格田字、macOS 用苹果标。
+    // 系统自带的 desktop_windows / laptop_mac 缩到 15px 形状几乎分不开，
+    // 而这两枚标是"一眼认系统"的硬符号；其余平台仍退回通用图标。
+    Widget platformMark(String platform, Color color) {
+      final p = platform.toLowerCase();
+      const s = 14.0;
+      if (p.contains('win')) {
+        const gap = 1.6;
+        final q = (s - gap) / 2;
+        return SizedBox(
+          width: s,
+          height: s,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              for (var r = 0; r < 2; r++)
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    for (var i = 0; i < 2; i++)
+                      Container(width: q, height: q, color: color),
+                  ],
+                ),
+            ],
+          ),
+        );
+      }
+      if (p.contains('mac') || p.contains('osx') || p.contains('darwin')) {
+        return Icon(Icons.apple, size: s * 1.18, color: color);
+      }
+      return Icon(platformIcon(platform), size: s + 1, color: color);
+    }
+
     Widget sectionLabel(String text) => Text(
           text,
           style: TextStyle(fontSize: 13, color: muted, letterSpacing: 0.2),
         );
 
-    // UU 式分类导航：整行可点，图标 15、文字 12.5，横向留白统一。
+    // uistyle: 分组标题（照 UU）—— 小图标 + 组名 + 折叠箭头，整行可点收起/展开。
+    // 多机入口原先直接嵌在整行 InkWell 里，两个命中区重叠：想折叠时偶尔会点出
+    // 菜单，反之亦然。改成「整行 InkWell 负责折叠 + 右侧按钮浮在上层独占命中区」，
+    // 各自的手势互不影响，箭头也自动让出 40px 给按钮。
+    Widget groupHeader({
+      required IconData icon,
+      required String label,
+      required bool expanded,
+      required VoidCallback onTap,
+      Widget? trailing,
+    }) {
+      return SizedBox(
+        height: 30,
+        width: double.infinity,
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: InkWell(
+                onTap: onTap,
+                borderRadius: BorderRadius.circular(6),
+                child: Container(
+                  padding: EdgeInsets.fromLTRB(
+                      14, 0, trailing == null ? 10 : 40, 0),
+                  child: Row(
+                    children: [
+                      Icon(icon, size: 16, color: muted),
+                      const SizedBox(width: 7),
+                      Expanded(child: sectionLabel(label)),
+                      const SizedBox(width: 2),
+                      AnimatedRotation(
+                        turns: expanded ? 0 : -0.25,
+                        duration: const Duration(milliseconds: 160),
+                        child: Icon(Icons.expand_more, size: 16, color: muted),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            if (trailing != null)
+              Positioned(
+                right: 4,
+                top: 0,
+                bottom: 0,
+                child: trailing,
+              ),
+          ],
+        ),
+      );
+    }
+
+    // UU 式分类导航：整行可点，图标与设备行同列、文字与设备名同列。
     Widget navItem({
       required IconData icon,
       required String label,
       required VoidCallback onTap,
     }) {
-      return InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(8),
-        child: Container(
-          height: 38,
-          margin: const EdgeInsets.symmetric(horizontal: 6),
-          // uistyle: 与设备行的图标列对齐（设备行多了竖条+在线点两段占位）
-          padding: const EdgeInsets.symmetric(horizontal: 23),
-          child: Row(
-            children: [
-              Icon(icon, size: 17, color: muted),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  label,
-                  style: TextStyle(fontSize: 14.5, color: textColor),
-                  overflow: TextOverflow.ellipsis,
-                ),
+      final hoverColor = (textColor ?? Colors.black).withOpacity(0.035);
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(6),
+          child: InkWell(
+            onTap: onTap,
+            hoverColor: hoverColor,
+            borderRadius: BorderRadius.circular(6),
+            child: Container(
+              height: 32,
+              // 与设备行图标列对齐：竖条 3 + 6 + 在线点 6 + 8 = 23
+              padding: const EdgeInsets.only(left: 23, right: 10),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 22,
+                    child: Icon(icon, size: 17, color: muted),
+                  ),
+                  const SizedBox(width: 9),
+                  Expanded(
+                    child: Text(
+                      label,
+                      style: TextStyle(fontSize: 14.5, color: textColor),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       );
     }
 
-    // 设备项：照 UU —— 在线点 / 图标 / 单行名称，选中行左侧一条蓝竖条。
+    // 设备项：照 UU —— 在线点 / 彩色图标 / 单行名称，选中行左侧一条蓝竖条。
     // 去掉了原先的 ID 副行：列表只回答「哪台、在不在线」，ID 归详情页。
     Widget deviceItem(Peer peer) {
       final name = peer.alias.isNotEmpty
           ? peer.alias
           : (peer.hostname.isNotEmpty ? peer.hostname : peer.id);
+      final hoverColor = (textColor ?? Colors.black).withOpacity(0.035);
       return Obx(() {
         final selected = stateGlobal.selectedPeer.value?.id == peer.id;
-        return InkWell(
-          onTap: () {
-            // uistyle: 单击选中 → 右侧显示设备详情；再点已选中的那台则取消，
-            // 右栏回到「输入对方 ID」的原始形态（这是去掉右上角 × 后的关闭入口）
-            final cur = stateGlobal.selectedPeer.value;
-            stateGlobal.selectedPeer.value = (cur?.id == peer.id) ? null : peer;
-          },
-          borderRadius: BorderRadius.circular(6),
-          child: Container(
-            height: 38,
-            margin: const EdgeInsets.symmetric(horizontal: 6),
-            decoration: BoxDecoration(
-              color: selected ? textColor?.withOpacity(0.06) : null,
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          // uistyle: hover/点按涟漪交给 Material 画 —— 若由外层 Container 自己
+          // 刷底色，墨水会被底色盖住，鼠标经过就完全没有反馈。
+          child: Material(
+            color: selected
+                ? (textColor ?? Colors.black).withOpacity(0.06)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(6),
+            child: InkWell(
+              onTap: () {
+                // uistyle: 单击选中 → 右侧显示设备详情；再点已选中的那台则取消，
+                // 右栏回到「输入对方 ID」的原始形态（这是去掉右上角 × 后的关闭入口）
+                final cur = stateGlobal.selectedPeer.value;
+                stateGlobal.selectedPeer.value =
+                    (cur?.id == peer.id) ? null : peer;
+              },
+              hoverColor: selected ? Colors.transparent : hoverColor,
               borderRadius: BorderRadius.circular(6),
-            ),
-            child: Row(
-              children: [
+              child: SizedBox(
+                height: 34,
+                child: Row(
+                  children: [
                 // 选中指示：3px 蓝竖条 —— UU 的选中语言，比整行淡底更好认
                 Container(
                   width: 3,
-                  height: 20,
+                  height: 18,
                   decoration: BoxDecoration(
                     color: selected ? MyTheme.accent : Colors.transparent,
                     borderRadius: BorderRadius.circular(2),
@@ -186,16 +299,19 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                 ),
                 const SizedBox(width: 8),
                 Container(
-                  width: 24,
-                  height: 24,
+                  width: 22,
+                  height: 22,
                   decoration: BoxDecoration(
+                    // uistyle: 在线用淡蓝底 + 蓝图标（照 UU 的彩色应用块），
+                    // 离线整块转灰 —— 扫一眼就能分出可用/不可用。
                     color: peer.online
-                        ? muted.withOpacity(0.12)
+                        ? MyTheme.accent.withOpacity(0.14)
                         : muted.withOpacity(0.07),
                     borderRadius: BorderRadius.circular(6),
                   ),
-                  child: Icon(platformIcon(peer.platform),
-                      size: 15, color: peer.online ? textColor : muted),
+                  alignment: Alignment.center,
+                  child:
+                      platformMark(peer.platform, peer.online ? MyTheme.accent : muted),
                 ),
                 const SizedBox(width: 9),
                 Expanded(
@@ -219,7 +335,9 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                       ),
                     ),
                   ),
-              ],
+                  ],
+                ),
+              ),
             ),
           ),
         );
@@ -257,40 +375,71 @@ class _DesktopHomePageState extends State<DesktopHomePage>
             });
           }
           return Container(
-            width: isIncomingOnly ? 284.0 : 248.0,
+            width: leftWidth,
             color: paneBg,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // 顶部标题：只留文字，去掉原来的蓝色方块占位
+                // uistyle: 左栏顶栏照 UU —— 应用图标 + 应用名。
+                // 原来这里写的是页面标题「远程控制」，与下面的分组标题同级，
+                // 读起来像凭空多了一级导航；UU 在标题栏左侧放的是 logo+产品名，
+                // 左栏直接从分组开始。这里把同一视觉锚点搬进左栏顶部（窗口
+                // 标题栏由系统绘制，Flutter 侧只能做到这一步）。
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
-                  child: Text(
-                    '远程控制',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                      color: textColor,
-                    ),
+                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 20,
+                        height: 20,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: MyTheme.accent,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: const Text(
+                          'R',
+                          style: TextStyle(
+                              fontSize: 12,
+                              height: 1,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          bind.mainGetAppNameSync(),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            color: textColor,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                // UU 式引导条：缺权限/缺服务时只显示当前最该处理的一条
+                // uistyle: 权限只留一行摘要（照 UU 的闸门），点开才是模态窗
                 const Padding(
                   padding: EdgeInsets.fromLTRB(8, 0, 8, 6),
                   child: _GuideBar(),
                 ),
-                // 分组标题 + 多机入口
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 8, 4),
-                  child: Row(
-                    children: [
-                      Expanded(child: sectionLabel('我的设备')),
-                      if (onlineCount > 1)
-                        PopupMenuButton<String>(
+                // uistyle: 分组 1「我的设备」。标题行整行可点收起，右侧挂多机入口。
+                groupHeader(
+                  icon: Icons.devices,
+                  label: '我的设备',
+                  expanded: _devicesGroupOpen,
+                  onTap: () =>
+                      setState(() => _devicesGroupOpen = !_devicesGroupOpen),
+                  trailing: onlineCount > 1
+                      ? PopupMenuButton<String>(
                           tooltip: '多机协作（最多 4 台）',
                           padding: EdgeInsets.zero,
-                          icon: Icon(Icons.grid_view_rounded,
-                              size: 16, color: muted),
+                          icon:
+                              Icon(Icons.grid_view_rounded, size: 16, color: muted),
                           onSelected: (mode) =>
                               openMultiSessions(model.peers, mode),
                           itemBuilder: (_) => const [
@@ -303,9 +452,8 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                               child: Text('并排监看 · 4 台'),
                             ),
                           ],
-                        ),
-                    ],
-                  ),
+                        )
+                      : null,
                 ),
                 Expanded(
                   child: SingleChildScrollView(
@@ -313,66 +461,85 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        if (model.peers.isEmpty)
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  '暂无最近设备',
-                                  style:
-                                      TextStyle(fontSize: 14, color: muted),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  '在右侧输入设备 ID 即可连接',
-                                  style: TextStyle(
-                                      fontSize: 13,
-                                      color: muted.withOpacity(0.75)),
-                                ),
-                              ],
-                            ),
-                          )
-                        else
-                          ...model.peers.map(deviceItem).toList(),
-                        const SizedBox(height: 4),
-                        const Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 16),
-                          child: Divider(height: 1),
-                        ),
-                        const SizedBox(height: 4),
-                        navItem(
-                          icon: Icons.devices_other,
-                          label: '全部设备',
-                          onTap: () => gFFI.peerTabModel
-                              .setCurrentTab(PeerTabIndex.lan.index),
-                        ),
-                        navItem(
+                        if (_devicesGroupOpen) ...[
+                          if (model.peers.isEmpty)
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    '暂无最近设备',
+                                    style:
+                                        TextStyle(fontSize: 14, color: muted),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    '在右侧输入设备 ID 即可连接',
+                                    style: TextStyle(
+                                        fontSize: 13,
+                                        color: muted.withOpacity(0.75)),
+                                  ),
+                                ],
+                              ),
+                            )
+                          else
+                            ...model.peers.map(deviceItem).toList(),
+                          // 「全部设备」贴在设备组末尾 —— UU 也是把入口放在组内
+                          // 还要把右栏切回列表：选中某台设备时右栏是设备详情，
+                          // 只切 tab 是不生效的（详情盖住了列表）。
+                          navItem(
+                            icon: Icons.devices_other,
+                            label: '全部设备',
+                            onTap: () {
+                              stateGlobal.selectedPeer.value = null;
+                              gFFI.peerTabModel
+                                  .setCurrentTab(PeerTabIndex.lan.index);
+                            },
+                          ),
+                        ],
+                        const SizedBox(height: 6),
+                        // uistyle: 分组 2「远程协助」
+                        groupHeader(
                           icon: Icons.support_agent,
                           label: '远程协助',
-                          onTap: () => gFFI.peerTabModel
-                              .setCurrentTab(PeerTabIndex.recent.index),
+                          expanded: _helpGroupOpen,
+                          onTap: () =>
+                              setState(() => _helpGroupOpen = !_helpGroupOpen),
                         ),
-                        navItem(
-                          icon: Icons.folder_outlined,
-                          label: '文件传输',
-                          onTap: () {
-                            final p = model.peers.isNotEmpty
-                                ? model.peers.first.id
-                                : '';
-                            if (p.isNotEmpty) {
-                              connectMainDesktop(
-                                p,
-                                isFileTransfer: true,
-                                isViewCamera: false,
-                                isTerminal: false,
-                                isTcpTunneling: false,
-                                isRDP: false,
-                              );
-                            }
-                          },
-                        ),
+                        if (_helpGroupOpen) ...[
+                          navItem(
+                            icon: Icons.screen_share_outlined,
+                            label: '远程协助',
+                            onTap: () {
+                              stateGlobal.selectedPeer.value = null;
+                              gFFI.peerTabModel
+                                  .setCurrentTab(PeerTabIndex.recent.index);
+                            },
+                          ),
+                          navItem(
+                            icon: Icons.folder_outlined,
+                            label: '文件传输',
+                            onTap: () {
+                              final p = model.peers.isNotEmpty
+                                  ? model.peers.first.id
+                                  : '';
+                              if (p.isNotEmpty) {
+                                stateGlobal.selectedPeer.value = null;
+                                connectMainDesktop(
+                                  p,
+                                  isFileTransfer: true,
+                                  isViewCamera: false,
+                                  isTerminal: false,
+                                  isTcpTunneling: false,
+                                  isRDP: false,
+                                );
+                              } else {
+                                showToast('先在右侧输入设备 ID 连一次，之后再从这里直达');
+                              }
+                            },
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -1405,28 +1572,30 @@ void setPasswordDialog({VoidCallback? notEmptyCallback}) async {
   });
 }
 
-
-/// UU 式引导条：同一时刻只显示当前最该处理的一项，点一下直接跳系统设置。
-/// 每 3 秒自检一次，授权完成后自动消失，不占用常驻版面。
+/// uistyle: 照 UU 的权限闸门 —— 首页只留一行摘要，点开才是模态窗。
+/// 原来常驻四项清单会把「我的设备」整体往下推，而且开完不消失、不会变绿，
+/// 用户既看不出进度，也感觉没做完。现在摘要全开启后整行消失。
 class _GuideBar extends StatefulWidget {
-  const _GuideBar({super.key});
+  const _GuideBar();
 
   @override
   State<_GuideBar> createState() => _GuideBarState();
 }
 
-/// uistyle: 一项待处理的系统权限/服务。
-class _PermItem {
-  final String label;
-  final VoidCallback onTap;
-  const _PermItem(this.label, this.onTap);
-}
-
 class _GuideBarState extends State<_GuideBar> {
   Timer? _timer;
-  // uistyle: 原版是 else-if 串行，只要屏幕录制没开就永远只提示这一条，
-  // 用户看不到后面还差辅助功能/输入监控/系统服务。这里改成一次列全。
-  List<_PermItem> _items = const [];
+
+  // 只记「缺什么」，同一份状态同时喂给摘要行和模态窗
+  bool _missScreen = false;
+  bool _missAccess = false;
+  bool _missInput = false;
+  bool _missService = false;
+
+  int get _missingCount =>
+      (_missScreen ? 1 : 0) +
+      (_missAccess ? 1 : 0) +
+      (_missInput ? 1 : 0) +
+      (_missService ? 1 : 0);
 
   @override
   void initState() {
@@ -1442,105 +1611,338 @@ class _GuideBarState extends State<_GuideBar> {
   }
 
   void _refresh() {
-    final items = <_PermItem>[];
+    var missScreen = false;
+    var missAccess = false;
+    var missInput = false;
+    var missService = false;
     try {
+      final outgoingOnly = bind.isOutgoingOnly();
       if (isMacOS) {
-        final outgoingOnly = bind.isOutgoingOnly();
-        if (!outgoingOnly && !bind.mainIsCanScreenRecording(prompt: false)) {
-          items.add(_PermItem('屏幕录制', () {
-            bind.mainIsCanScreenRecording(prompt: true);
-            // macOS 每个进程只弹一次授权框，之后再点只能靠深链打开设置面板
-            launchUrl(Uri.parse(
-                'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture'));
-          }));
+        if (!outgoingOnly) {
+          missScreen = !bind.mainIsCanScreenRecording(prompt: false);
+          missAccess = !bind.mainIsProcessTrusted(prompt: false);
         }
-        if (!outgoingOnly && !bind.mainIsProcessTrusted(prompt: false)) {
-          items.add(_PermItem('辅助功能', () {
-            bind.mainIsProcessTrusted(prompt: true);
-            launchUrl(Uri.parse(
-                'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility'));
-          }));
-        }
-        if (!bind.mainIsCanInputMonitoring(prompt: false)) {
-          items.add(_PermItem('输入监控', () {
-            bind.mainIsCanInputMonitoring(prompt: true);
-            launchUrl(Uri.parse(
-                'x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent'));
-          }));
-        }
+        missInput = !bind.mainIsCanInputMonitoring(prompt: false);
       }
-      if (!bind.isOutgoingOnly() &&
+      if (!outgoingOnly &&
           bind.mainIsInstalled() &&
           !bind.mainIsInstalledDaemon(prompt: false)) {
-        items.add(_PermItem('系统服务 · 开机自启', () {
-          bind.mainIsInstalledDaemon(prompt: true);
-        }));
+        missService = true;
       }
     } catch (e) {
-      debugPrint('guide bar check failed: $e');
+      debugPrint('perm check failed: $e');
+      return;
     }
     if (!mounted) return;
-    final same = items.length == _items.length &&
-        List.generate(items.length, (i) => items[i].label == _items[i].label)
-            .every((x) => x);
-    if (!same) {
+    if (missScreen != _missScreen ||
+        missAccess != _missAccess ||
+        missInput != _missInput ||
+        missService != _missService) {
       setState(() {
-        _items = items;
+        _missScreen = missScreen;
+        _missAccess = missAccess;
+        _missInput = missInput;
+        _missService = missService;
       });
     }
   }
 
+  void _openAccessibility() {
+    bind.mainIsProcessTrusted(prompt: true);
+    launchUrl(Uri.parse(
+        'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility'));
+  }
+
+  void _openScreenRecording() {
+    bind.mainIsCanScreenRecording(prompt: true);
+    // macOS 每个进程只弹一次授权框，之后再点只能靠深链打开设置面板
+    launchUrl(Uri.parse(
+        'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture'));
+  }
+
+  void _openInputMonitoring() {
+    bind.mainIsCanInputMonitoring(prompt: true);
+    launchUrl(Uri.parse(
+        'x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent'));
+  }
+
+  /// 授权后必须换进程才生效（尤其屏幕录制），这里替用户完成「退出并重开」。
+  /// 用 sh 延迟 0.6s 再 open，避开主进程还没退出时的单实例锁。
+  Future<void> _restartApp() async {
+    try {
+      final exe = Platform.resolvedExecutable;
+      if (isMacOS && exe.contains('/Contents/MacOS/')) {
+        final bundle = exe.split('/Contents/MacOS/').first;
+        await Process.start(
+          '/bin/sh',
+          ['-c', 'sleep 0.6; open "\$0"', bundle],
+          mode: ProcessStartMode.detached,
+        );
+      } else {
+        await Process.start(exe, const [], mode: ProcessStartMode.detached);
+      }
+    } catch (e) {
+      debugPrint('restart failed: $e');
+      // 重开失败就别退：直接 exit 会把用户晾在「应用关了又没起来」的境地
+      return;
+    }
+    exit(0);
+  }
+
   @override
   Widget build(BuildContext context) {
-    if (_items.isEmpty) return const SizedBox.shrink();
+    if (_missingCount == 0) return const SizedBox.shrink();
     const warn = Color(0xFFD9902B);
-    final multi = _items.length > 1;
-    return Container(
-      decoration: BoxDecoration(
-        color: warn.withOpacity(0.12),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      padding: EdgeInsets.fromLTRB(9, multi ? 8 : 7, 6, multi ? 5 : 7),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (multi)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 3),
+    return InkWell(
+      onTap: _openDialog,
+      borderRadius: BorderRadius.circular(6),
+      child: Container(
+        height: 30,
+        padding: const EdgeInsets.symmetric(horizontal: 9),
+        decoration: BoxDecoration(
+          color: warn.withOpacity(0.12),
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.error_outline, size: 14, color: warn),
+            const SizedBox(width: 6),
+            Expanded(
               child: Text(
-                '需要开启 ${_items.length} 项',
-                style: TextStyle(
-                    fontSize: 14.5, fontWeight: FontWeight.w600, color: warn),
+                // Windows/Linux 上缺的只有「系统服务」，叫「权限」不准确
+                (isMacOS ? '权限待开启 ' : '服务待开启 ') + '$_missingCount 项',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w500,
+                    color: warn),
               ),
             ),
-          for (final it in _items)
-            InkWell(
-              onTap: it.onTap,
-              borderRadius: BorderRadius.circular(6),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 3),
-                child: Row(
-                  children: [
-                    Icon(Icons.radio_button_unchecked, size: 15, color: warn),
-                    const SizedBox(width: 7),
-                    Expanded(
-                      child: Text(
-                        it.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 14.5, color: warn),
-                      ),
-                    ),
-                    Text('去开启',
-                        style: TextStyle(fontSize: 14.5, color: warn)),
-                    Icon(Icons.chevron_right, size: 16, color: warn),
-                  ],
-                ),
-              ),
-            ),
-        ],
+            const Text('去处理',
+                style: TextStyle(fontSize: 13.5, color: warn)),
+            const Icon(Icons.chevron_right, size: 14, color: warn),
+          ],
+        ),
       ),
     );
+  }
+
+  Future<void> _openDialog() async {
+    const warn = Color(0xFFD9902B);
+    const green = Color(0xFF34C759);
+
+    await showDialog(
+      context: context,
+      barrierColor: Colors.black.withOpacity(0.28),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) {
+          // 用户从系统设置勾完回来时，把 ✓ 一起刷出来，不用关窗重开
+          void go(VoidCallback open) {
+            open();
+            Future.delayed(const Duration(milliseconds: 1200), () {
+              if (!mounted) return;
+              _refresh();
+              setDlg(() {});
+            });
+          }
+
+        final tc = Theme.of(ctx).textTheme.titleLarge?.color ?? Colors.black;
+        final muted = tc.withOpacity(0.5);
+        final rowBg = Color.alphaBlend(
+            tc.withOpacity(0.04), Theme.of(ctx).scaffoldBackgroundColor);
+
+        Widget row({
+          required IconData icon,
+          required String title,
+          required String desc,
+          required bool ok,
+          required VoidCallback? onTap,
+          bool dimmed = false,
+        }) {
+          return Container(
+            margin: const EdgeInsets.only(top: 10),
+            padding: const EdgeInsets.fromLTRB(14, 11, 10, 11),
+            decoration: BoxDecoration(
+              color: rowBg,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Row(
+              children: [
+                Icon(icon,
+                    size: 20, color: ok ? green : (dimmed ? muted : warn)),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title,
+                          style: TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w600,
+                              color: tc)),
+                      const SizedBox(height: 3),
+                      Text(desc,
+                          style: TextStyle(fontSize: 13, color: muted)),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                if (ok)
+                  Row(children: [
+                    const Icon(Icons.check_circle, size: 15, color: green),
+                    const SizedBox(width: 4),
+                    Text('已授权',
+                        style: const TextStyle(fontSize: 13.5, color: green)),
+                  ])
+                else
+                  TextButton(
+                    onPressed: onTap,
+                    style: TextButton.styleFrom(
+                      foregroundColor: warn,
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      minimumSize: const Size(0, 34),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    child: const Text('去开启',
+                        style: TextStyle(fontSize: 13.5)),
+                  ),
+              ],
+            ),
+          );
+        }
+
+        // 用 material 的 AlertDialog，不用 Dialog：
+        // common.dart 里 RustDesk 自己定义了一个 `class Dialog<T>`（对话框管理器），
+        // 两个 import 都有 Dialog，编译器会报 ambiguous_import。
+        return AlertDialog(
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          contentPadding: EdgeInsets.zero,
+          content: Container(
+            width: 460,
+            padding: const EdgeInsets.fromLTRB(24, 20, 24, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(isMacOS ? '系统权限配置' : '系统服务配置',
+                          style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w600,
+                              color: tc)),
+                    ),
+                    InkResponse(
+                      onTap: () => Navigator.pop(ctx),
+                      radius: 16,
+                      child: Icon(Icons.close, size: 18, color: muted),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  isMacOS
+                      ? '让远端看到并操作这台 Mac，需要下面两项权限。勾选后要重启本应用才会生效。'
+                      : '让它作为系统服务常驻，开机自启、桌面会话不被系统休眠打断。装好后需要重启本应用。',
+                  style: TextStyle(fontSize: 13.5, color: muted, height: 1.4),
+                ),
+                // macOS：辅助功能管操作、屏幕录制管画面，两项都是 macOS 独有的授权；
+                // Windows/Linux 没有这两类权限，不能把它们当成「已授权」展示，
+                // 否则会显示两颗绿勾，等于谎报状态。
+                if (isMacOS) ...[
+                  row(
+                    icon: Icons.keyboard,
+                    title: '辅助功能',
+                    desc: '授权后远端键鼠才能操作这台 Mac',
+                    ok: !_missAccess,
+                    onTap: () => go(_openAccessibility),
+                  ),
+                  row(
+                    icon: Icons.monitor,
+                    title: '屏幕录制',
+                    desc: '授权后远端才能看到这台 Mac 的画面',
+                    ok: !_missScreen,
+                    onTap: () => go(_openScreenRecording),
+                  ),
+                  if (_missInput || _missService) ...[
+                    const SizedBox(height: 14),
+                    Text('另外还需要',
+                        style: TextStyle(fontSize: 13, color: muted)),
+                    if (_missInput)
+                      row(
+                        icon: Icons.settings_remote,
+                        title: '输入监控',
+                        desc: 'Mac 控 Mac 时，把系统快捷键传到远端',
+                        ok: false,
+                        dimmed: true,
+                        onTap: () => go(_openInputMonitoring),
+                      ),
+                    if (_missService)
+                      row(
+                        icon: Icons.dns_outlined,
+                        title: '系统服务 · 开机自启',
+                        desc: '让它作为服务常驻，不被系统休眠打断',
+                        ok: false,
+                        dimmed: true,
+                        onTap: () =>
+                            go(() => bind.mainIsInstalledDaemon(prompt: true)),
+                      ),
+                  ],
+                ] else if (_missService)
+                  row(
+                    icon: Icons.dns_outlined,
+                    title: '系统服务 · 开机自启',
+                    desc: '让它作为服务常驻，开机自动运行',
+                    ok: false,
+                    onTap: () =>
+                        go(() => bind.mainIsInstalledDaemon(prompt: true)),
+                  ),
+                if (isMacOS) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    '若系统设置列表里没有本应用，点「去开启」跳到对应页面后，把 RustDesk 拖进列表再勾选。',
+                    style: TextStyle(
+                        fontSize: 12.5,
+                        color: muted.withOpacity(0.8),
+                        height: 1.4),
+                  ),
+                ],
+                const SizedBox(height: 8),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      style: TextButton.styleFrom(foregroundColor: muted),
+                      child: const Text('稍后'),
+                    ),
+                    const SizedBox(width: 6),
+                    FilledButton(
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        _restartApp();
+                      },
+                      style: FilledButton.styleFrom(
+                        backgroundColor: MyTheme.accent,
+                        foregroundColor: Colors.white,
+                        minimumSize: const Size(0, 36),
+                        padding: const EdgeInsets.symmetric(horizontal: 18),
+                      ),
+                      child: const Text('重启生效'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+        },
+      ),
+    );
+    // 弹窗关了之后立刻复查一次，用户勾完回来能马上看到摘要更新
+    if (mounted) _refresh();
   }
 }

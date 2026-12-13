@@ -12,6 +12,8 @@ on:
       - "flutter/lib/desktop/pages/desktop_home_page.dart"
       - "flutter/lib/desktop/pages/connection_page.dart"
       - "flutter/lib/common.dart"
+      - "flutter/lib/common/widgets/peers_view.dart"
+      - "flutter/lib/common/widgets/peer_tab_page.dart"
 
 permissions:
   contents: read
@@ -42,10 +44,12 @@ jobs:
           ls -l flutter/lib/generated_bridge.dart || true
 
       - name: Patch for Flutter 3.44 and get packages
-        working-directory: flutter
+        # 补丁脚本自己要求「在仓库根目录运行」（内部按 flutter/lib/... 找文件），
+        # 放到 flutter/ 子目录下跑会直接判 input missing 退出，
+        # 于是 common.dart 里的 DialogTheme/TabBarTheme 没被改成 *Data —— 报 4 条假错。
         run: |
-          bash ../.github/patches/apply_flutter_3.44_source_patches.sh || echo "PATCH FAILED"
-          flutter pub get || echo "PUB GET FAILED"
+          bash .github/patches/apply_flutter_3.44_source_patches.sh || echo "PATCH FAILED"
+          cd flutter && flutter pub get || echo "PUB GET FAILED"
 
       - name: Analyze changed files
         run: |
@@ -54,6 +58,8 @@ jobs:
             flutter/lib/desktop/pages/connection_page.dart \
             flutter/lib/desktop/pages/desktop_home_page.dart \
             flutter/lib/common.dart \
+            flutter/lib/common/widgets/peers_view.dart \
+            flutter/lib/common/widgets/peer_tab_page.dart \
             > out/analyze.txt 2>&1 || true
           echo "----- analyze output -----"
           cat out/analyze.txt

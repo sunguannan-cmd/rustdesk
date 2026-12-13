@@ -1928,16 +1928,20 @@ Future _saveSessionWindowPosition(WindowType windowType, int windowId,
   }
 }
 
-Future<Size> _adjustRestoreMainWindowSize(double? width, double? height) async {
+Future<Size> _adjustRestoreMainWindowSize(double? width, double? height,
+    {Size? fallback}) async {
   const double minWidth = 1;
   const double minHeight = 1;
   const double maxWidth = 6480;
   const double maxHeight = 6480;
 
-  final defaultWidth =
+  // uistyle: 没有保存过窗口位置（首启 / 位置失效）时用 fallback。
+  // 主窗口的 UU 式双栏在 1280×720 下右栏会留下一大片空白，
+  // 900×600（1.5:1）更贴近参照件的观感，也给左栏留出 30% 的比例。
+  final defaultWidth = fallback?.width ??
       ((isDesktop || isWebDesktop) ? 1280 : kMobileDefaultDisplayWidth)
           .toDouble();
-  final defaultHeight =
+  final defaultHeight = fallback?.height ??
       ((isDesktop || isWebDesktop) ? 720 : kMobileDefaultDisplayHeight)
           .toDouble();
   double restoreWidth = width ?? defaultWidth;
@@ -2092,12 +2096,16 @@ Future<bool> restoreWindowPosition(WindowType type,
     }
   }
 
-  var size = await _adjustRestoreMainWindowSize(lpos.width, lpos.height);
+  var size = await _adjustRestoreMainWindowSize(lpos.width, lpos.height,
+      fallback: type == WindowType.Main
+          ? const Size(900, 600)
+          : null);
   if (type == WindowType.Main) {
-    // uistyle: 左栏 248 固定宽 + 字号整体抬档后，窗口过窄会把右侧内容挤没，
-    // 给主窗口兜一个下限（760×500 是右栏「标题+三行信息+密码+按钮」不被裁的下限）
-    if (size.width < 760) size = Size(760, size.height);
-    if (size.height < 500) size = Size(size.width, 500);
+    // uistyle: 左栏宽度已改为按窗口比例收缩（192–248），右栏在 620 宽时
+    // 仍有 427px 可用（四连每格 ~99px），所以下限从 760×500 放到 620×470，
+    // 让窗口可以压到接近参照件的 1.17:1 比例。
+    if (size.width < 620) size = Size(620, size.height);
+    if (size.height < 470) size = Size(size.width, 470);
   }
   final offsetLeftTop = await _adjustRestoreMainWindowOffset(
     lpos.offsetWidth,
