@@ -21,6 +21,7 @@ import '../../models/shortcut_model.dart';
 import '../../common/shared_state.dart';
 import '../../utils/image.dart';
 import '../widgets/remote_toolbar.dart';
+import '../widgets/uu_kit.dart';
 import '../widgets/kb_layout_type_chooser.dart';
 import '../widgets/tabbar_widget.dart';
 import 'macos_full_screen_focus_recovery.dart';
@@ -182,6 +183,8 @@ class _RemotePageState extends State<RemotePage>
             tabController: widget.tabController,
             toolbarState: widget.toolbarState);
         registerToolbarShortcuts(context, widget.id, _ffi);
+        // uistyle: 详情页那两颗「连上之后才做得了」的按钮，等第一帧到了再执行。
+        _applyUUIntent();
       }
     });
     _ffi.canvasModel.initializeEdgeScrollFallback(this);
@@ -246,8 +249,41 @@ class _RemotePageState extends State<RemotePage>
     }
   }
 
-  Future<void> _normalizeWaylandKeyboardModeIfNeeded() async {
-    if (!mounted ||
+  // uistyle: 详情页「观看模式 / 重启」在会话里落地。
+  // 这两件事都不是连接参数（RustDesk 侧只有 sessionToggleOption(view-only) 和
+  // sessionRestartRemoteDevice），只能等会话真的起来 —— 这里等第一帧到达后执行一次。
+  Future<void> _applyUUIntent() async {
+    if (!mounted) return;
+    final id = widget.id;
+    final viewOnly = UUConnectIntent.takeViewOnly(id);
+    final restart = UUConnectIntent.takeRestart(id);
+    if (!viewOnly && !restart) return;
+    final sid = _ffi.sessionId;
+    if (viewOnly) {
+      try {
+        await bind.sessionToggleOption(
+            sessionId: sid, value: kOptionToggleViewOnly);
+        final v = await bind.sessionGetToggleOption(
+            sessionId: sid, arg: kOptionToggleViewOnly);
+        _ffi.ffiModel.setViewOnly(id, v ?? true);
+      } catch (e) {
+        debugPrint('uu intent view-only failed: $e');
+      }
+    }
+    if (restart) {
+      if (_ffi.ffiModel.permissions['restart'] == false) {
+        showToast('对端未开启「允许远程重启」');
+        return;
+      }
+      try {
+        bind.sessionRestartRemoteDevice(sessionId: sid);
+      } catch (e) {
+        debugPrint('uu intent restart failed: $e');
+      }
+    }
+  }
+
+  Future<void> _normalizeWaylandKeyboardModeIfNeeded() async {    if (!mounted ||
         _waylandKeyboardModeNormalized ||
         _waylandKeyboardModeNormalizing) {
       return;
