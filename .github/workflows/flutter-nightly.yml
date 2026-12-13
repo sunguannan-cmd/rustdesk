@@ -1,5 +1,5 @@
 name: Flutter Nightly Build
-# build-trigger: 2026-12-14 03:45 (功能条收成四项，砍快速启动与更多弹层)
+# build-trigger: 2026-12-14 04:12 (四项功能条 / 去 ⋮ 菜单 / 砍快速启动)
 
 on:
   schedule:
