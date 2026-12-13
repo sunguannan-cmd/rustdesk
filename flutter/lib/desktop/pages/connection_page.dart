@@ -702,21 +702,15 @@ class _DeviceDetailPane extends StatefulWidget {
 }
 
 class _DeviceDetailPaneState extends State<_DeviceDetailPane> {
-  late final TextEditingController _pwdCtrl;
-
-  // uistyle: 已保存密码的占位掩码。
-  // Rust 把密码明文存在 peers/<id>.toml 的 PeerConfig 里，但不会回传给 UI
-  // （peer.password 是「共享地址簿密码」，跟这台设备配置里的不是同一个东西）。
-  // 所以只能通过 mainPeerHasPassword 问「存没存过」，存过就填一串星号占位，
-  // 让用户知道这台已经记过了 —— 留空点「进入桌面」Rust 会直接用存的那个。
-  static const _savedMask = '••••••••••••';
+  // uistyle: 内部使用，界面始终处于「已登录」形态 —— 身份由账号体系带过去，
+  // 右栏不再摆「验证密码」输入框（等价于 UU 登录态下的样子）。
+  // 这里只保留「这台设备存没存过密码」的判断，供「更多」菜单里的清除入口使用；
+  // 发起连接时 password 传 null，Rust 会直接用配置里存着的那个。
   bool _hasSavedPwd = false;
-  bool _pwdTouched = false; // 用户是否真的动过输入框
 
   @override
   void initState() {
     super.initState();
-    _pwdCtrl = TextEditingController();
     _loadSavedPassword();
   }
 
@@ -728,31 +722,7 @@ class _DeviceDetailPaneState extends State<_DeviceDetailPane> {
       debugPrint('mainPeerHasPassword failed: $e');
     }
     if (!mounted) return;
-    setState(() {
-      _hasSavedPwd = has;
-      if (has && !_pwdTouched && _pwdCtrl.text.isEmpty) {
-        _pwdCtrl.text = _savedMask;
-      } else if (!has && _pwdCtrl.text == _savedMask) {
-        _pwdCtrl.clear();
-      }
-    });
-  }
-
-  /// 点进输入框时把掩码整段选中，第一次敲键就整段替换，不用手动删星号。
-  void _selectMaskIfNeeded() {
-    if (_hasSavedPwd && !_pwdTouched && _pwdCtrl.text == _savedMask) {
-      _pwdCtrl.selection = TextSelection(
-          baseOffset: 0, extentOffset: _pwdCtrl.text.length);
-    }
-  }
-
-  /// 真正发给 Rust 的密码：用户没动过就传 null，让 Rust 用配置里已保存的那个；
-  /// 动过就传用户输入的（清空也算「这次不用密码」）。
-  String? get _pwdToSend {
-    if (!_pwdTouched) return null;
-    final t = _pwdCtrl.text.trim();
-    if (t.isEmpty || t == _savedMask) return null;
-    return t;
+    setState(() => _hasSavedPwd = has);
   }
 
   Future<void> _forgetSavedPassword() async {
@@ -762,17 +732,7 @@ class _DeviceDetailPaneState extends State<_DeviceDetailPane> {
       debugPrint('mainForgetPassword failed: $e');
     }
     if (!mounted) return;
-    setState(() {
-      _hasSavedPwd = false;
-      _pwdTouched = false;
-      _pwdCtrl.clear();
-    });
-  }
-
-  @override
-  void dispose() {
-    _pwdCtrl.dispose();
-    super.dispose();
+    setState(() => _hasSavedPwd = false);
   }
 
   String get _name {
@@ -780,16 +740,6 @@ class _DeviceDetailPaneState extends State<_DeviceDetailPane> {
     if (p.alias.isNotEmpty) return p.alias;
     if (p.hostname.isNotEmpty) return p.hostname;
     return p.id;
-  }
-
-  String get _platform {
-    final p = widget.peer.platform.toLowerCase();
-    if (p.contains('windows')) return 'Windows';
-    if (p.contains('mac') || p.contains('osx')) return 'macOS';
-    if (p.contains('linux')) return 'Linux';
-    if (p.contains('android')) return 'Android';
-    if (p.contains('ios')) return 'iOS';
-    return widget.peer.platform;
   }
 
   IconData get _icon {
@@ -802,8 +752,8 @@ class _DeviceDetailPaneState extends State<_DeviceDetailPane> {
     return Icons.devices;
   }
 
-  void _connectDesktop() => connect(context, widget.peer.id,
-      password: _pwdToSend, loginMethod: 'password');
+  void _connectDesktop() =>
+      connect(context, widget.peer.id, loginMethod: 'password');
 
   // uistyle: 四连快捷复用 RustDesk 既有能力，不做假入口。
   // 「观看模式」没有对应的只读连接参数，用「摄像头」(isViewCamera) 顶上，
@@ -823,7 +773,6 @@ class _DeviceDetailPaneState extends State<_DeviceDetailPane> {
       isTerminal: term,
       isTcpTunneling: tunnel,
       isRDP: false,
-      password: _pwdToSend,
       loginMethod: 'password',
     );
   }
@@ -834,39 +783,12 @@ class _DeviceDetailPaneState extends State<_DeviceDetailPane> {
     final textColor = theme.textTheme.titleLarge?.color;
     final muted = textColor?.withOpacity(0.45) ?? Colors.grey;
     final online = widget.peer.online;
-    const green = Color(0xFF34C759);
     final accent = MyTheme.accent;
 
-    // 状态胶囊：深底白字 + 绿点，照 UU 的「先看状态再看是谁」
-    Widget statusChip() => Container(
-          padding: const EdgeInsets.fromLTRB(9, 4, 11, 4),
-          decoration: BoxDecoration(
-            color: online ? const Color(0xFF1F2329) : const Color(0xFF8A9099),
-            borderRadius: BorderRadius.circular(20),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 6,
-                height: 6,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: online ? green : Colors.white.withOpacity(0.75),
-                ),
-              ),
-              const SizedBox(width: 6),
-              Text(
-                online ? '在线' : '离线',
-                style: const TextStyle(
-                    fontSize: 12.5,
-                    color: Colors.white,
-                    fontWeight: FontWeight.w500,
-                    letterSpacing: 0.2),
-              ),
-            ],
-          ),
-        );
+    // uistyle: 状态不再单独占一行（原来是一枚独立胶囊），改成缀在设备名后面 ——
+    // 离线用浅红，在线用绿，跟名字同一基线，扫一眼就是「谁 + 在不在」。
+    final statusColor =
+        online ? const Color(0xFF34C759) : const Color(0xFFE5736F);
 
     // uistyle: 照 UU 的一排四连 —— 图标与文字**左右**排列，项间一条细竖线，
     // 整条压到 40px。原来图标在上、文字在下，四列各自成块，比 UU 重得多。
@@ -924,12 +846,10 @@ class _DeviceDetailPaneState extends State<_DeviceDetailPane> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // 顶行：状态胶囊（左）+ 更多菜单（右）
-          Row(
-            children: [
-              statusChip(),
-              const Spacer(),
-              PopupMenuButton<String>(
+          // 顶行：只剩右上「更多」菜单（状态胶囊已并入设备名）
+          Align(
+            alignment: Alignment.centerRight,
+            child: PopupMenuButton<String>(
                 tooltip: '更多',
                 padding: EdgeInsets.zero,
                 icon: Icon(Icons.more_horiz, size: 18, color: muted),
@@ -951,37 +871,32 @@ class _DeviceDetailPaneState extends State<_DeviceDetailPane> {
                   const PopupMenuItem(value: 'close', child: Text('关闭详情')),
                 ],
               ),
-            ],
           ),
-          const SizedBox(height: 8),
-          // 设备名
-          Text(
-            _name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-                fontSize: 20, fontWeight: FontWeight.w600, color: textColor),
-          ),
-          const SizedBox(height: 4),
-          // 平台 · ID（ID 完整显示，方便核对）；前面压一枚平台标，
-          // 光看名字容易略过，图标扫一眼就知道是 Win 还是 Mac
+          const SizedBox(height: 2),
+          // 设备名 + 状态（同一行，状态缀在名字后面）
           Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
             children: [
-              SizedBox(
-                width: 13,
-                height: 13,
-                child: Center(
-                  child: _PlatformMark(widget.peer.platform,
-                      size: 10, color: muted),
-                ),
-              ),
-              const SizedBox(width: 6),
               Flexible(
                 child: Text(
-                  '$_platform · ${formatID(widget.peer.id)}',
+                  _name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 13, color: muted),
+                  style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w600,
+                      color: textColor),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                online ? '在线' : '离线',
+                style: TextStyle(
+                  fontSize: 13,
+                  height: 1.0,
+                  color: statusColor,
+                  fontWeight: FontWeight.w500,
                 ),
               ),
             ],
@@ -1086,62 +1001,6 @@ class _DeviceDetailPaneState extends State<_DeviceDetailPane> {
             ),
           ),
           const SizedBox(height: 10),
-          // 密码：压成一行，保留「已保存」提示与清除入口
-          Row(
-            children: [
-              Icon(Icons.lock_outline, size: 15, color: muted),
-              const SizedBox(width: 6),
-              Text('验证密码',
-                  style: TextStyle(fontSize: 13, color: muted)),
-              const SizedBox(width: 10),
-              Expanded(
-                child: SizedBox(
-                  height: 34,
-                  child: TextField(
-                    controller: _pwdCtrl,
-                    obscureText: true,
-                    style: const TextStyle(fontSize: 14),
-                    onTap: _selectMaskIfNeeded,
-                    onChanged: (v) {
-                      if (!_pwdTouched && v != _savedMask) {
-                        setState(() => _pwdTouched = true);
-                      }
-                    },
-                    decoration: InputDecoration(
-                      hintText: _hasSavedPwd
-                          ? '已保存，留空直接进入'
-                          : '对方提供的密码',
-                      hintStyle: TextStyle(fontSize: 13, color: muted),
-                      isDense: true,
-                      filled: true,
-                      fillColor: muted.withOpacity(0.07),
-                      contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 8),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(8),
-                        borderSide: BorderSide.none,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              if (_hasSavedPwd) ...[
-                const SizedBox(width: 4),
-                Tooltip(
-                  message: '清除已保存密码',
-                  child: InkResponse(
-                    onTap: _forgetSavedPassword,
-                    radius: 14,
-                    child: Padding(
-                      padding: const EdgeInsets.all(4),
-                      child: Icon(Icons.close, size: 15, color: muted),
-                    ),
-                  ),
-                ),
-              ],
-            ],
-          ),
-          const SizedBox(height: 8),
           Row(
             children: [
               Icon(Icons.bolt, size: 13, color: muted),
@@ -1149,10 +1008,6 @@ class _DeviceDetailPaneState extends State<_DeviceDetailPane> {
               // uistyle: 只表达部署策略（不走中继），不冒充实测链路类型
               Text('直连 · 不经中继',
                   style: TextStyle(fontSize: 12.5, color: muted)),
-              const Spacer(),
-              if (_hasSavedPwd)
-                Text('已保存密码',
-                    style: TextStyle(fontSize: 12.5, color: muted)),
             ],
           ),
         ],
