@@ -28,6 +28,8 @@ dependencies:
     sdk: flutter
 
   ffi: ^2.1.0
+  # uistyle: 本地账号的密码哈希用（纯 Dart，无原生代码）
+  crypto: ^3.0.6
   path_provider: ^2.1.1
   provider: ^6.0.5
   tuple: ^2.0.0
