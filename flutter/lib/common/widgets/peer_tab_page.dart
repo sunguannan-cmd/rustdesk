@@ -130,8 +130,56 @@ class _PeerTabPageState extends State<PeerTabPage>
                 )),
               ),
             ).paddingOnly(right: stateGlobal.isPortrait.isTrue ? 0 : 12)),
+        _createStatusFilter(context),
         _createPeersView(),
       ],
+    );
+  }
+
+  // uistyle: 在线状态筛选条 —— 三个分段「全部 / 在线 / 离线」。
+  // 没做成下拉，是因为只有三个值、一屏放得下，点一下立刻见效。
+  // 只改展示层（见 peers_view.dart 的 matchPeers），不动数据源与排序。
+  Widget _createStatusFilter(BuildContext context) {
+    final textColor = Theme.of(context).textTheme.titleLarge?.color;
+    final muted = textColor?.withOpacity(0.5) ?? Colors.grey;
+    final accent = MyTheme.accent;
+    Widget chip(String label, String value) => Obx(() {
+          final on = peerStatusFilter.value == value;
+          return Padding(
+            padding: const EdgeInsets.only(right: 6),
+            child: Material(
+              color: on ? accent.withOpacity(0.09) : Colors.transparent,
+              borderRadius: BorderRadius.circular(6),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(6),
+                hoverColor: (textColor ?? Colors.black).withOpacity(0.04),
+                onTap: () => peerStatusFilter.value = value,
+                child: Container(
+                  height: 26,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  alignment: Alignment.center,
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: on ? FontWeight.w600 : FontWeight.w400,
+                      color: on ? accent : muted,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+        });
+    return Padding(
+      padding: const EdgeInsets.only(left: 2, bottom: 4),
+      child: Row(
+        children: [
+          chip('全部', 'all'),
+          chip('在线', 'online'),
+          chip('离线', 'offline'),
+        ],
+      ),
     );
   }
 
@@ -150,13 +198,14 @@ class _PeerTabPageState extends State<PeerTabPage>
               : MyTheme.tabbar(context).unSelectedTextColor
             ?..withOpacity(0.5);
           final hover = false.obs;
-          final deco = BoxDecoration(
+          // uistyle: 照 UU 的图标 tab —— 选中是浅蓝圆角底 + 蓝图标，不画底部下划线。
+          // 原来那条 2px 底线会跟下方筛选条的浅蓝底撞成两套选中语言。
+          final selDeco = BoxDecoration(
+              color: MyTheme.accent.withOpacity(0.10),
+              borderRadius: BorderRadius.circular(6));
+          final hoverDeco = BoxDecoration(
               color: Theme.of(context).colorScheme.background,
               borderRadius: BorderRadius.circular(6));
-          final decoBorder = BoxDecoration(
-              border: Border(
-            bottom: BorderSide(width: 2, color: color!),
-          ));
           counter += 1;
           return ReorderableDragStartListener(
               key: ValueKey(t),
@@ -167,12 +216,14 @@ class _PeerTabPageState extends State<PeerTabPage>
                     onTriggered: isMobile ? mobileShowTabVisibilityMenu : null,
                     child: InkWell(
                       child: Container(
-                        decoration: (hover.value
-                            ? (selected ? decoBorder : deco)
-                            : (selected ? decoBorder : null)),
-                        child: Icon(model.tabIcon(t), color: color)
-                            .paddingSymmetric(horizontal: 4),
-                      ).paddingSymmetric(horizontal: 4),
+                        height: 26,
+                        alignment: Alignment.center,
+                        decoration: selected
+                            ? selDeco
+                            : (hover.value ? hoverDeco : null),
+                        child: Icon(model.tabIcon(t), size: 18, color: color)
+                            .paddingSymmetric(horizontal: 6),
+                      ).paddingSymmetric(horizontal: 2),
                       onTap: isOptionFixed(kOptionPeerTabIndex)
                           ? null
                           : () async {
