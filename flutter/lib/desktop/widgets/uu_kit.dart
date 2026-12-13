@@ -370,3 +370,27 @@ class UUContentPadding extends StatelessWidget {
     );
   }
 }
+
+/// uistyle: 「连上之后要做什么」的暂存位。
+///
+/// 详情页这四个按钮里，文件传输/端口映射在 `connect()` 里就有对应开关，
+/// 而「观看模式」（仅观看）和「重启」在 RustDesk 里都不是连接参数，只能等
+/// 会话建立后调 `sessionToggleOption` / `sessionRestartRemoteDevice`。
+/// 所以这里先按设备 ID 记一笔，RemotePage 连上后取走并执行，用完即清。
+class UUConnectIntent {
+  UUConnectIntent._();
+
+  static final _viewOnly = <String>{};
+  static final _restart = <String>{};
+
+  static void requestViewOnly(String peerId) => _viewOnly.add(peerId);
+  static void requestRestart(String peerId) => _restart.add(peerId);
+
+  static bool takeViewOnly(String peerId) => _viewOnly.remove(peerId);
+  static bool takeRestart(String peerId) => _restart.remove(peerId);
+
+  static void clear(String peerId) {
+    _viewOnly.remove(peerId);
+    _restart.remove(peerId);
+  }
+}
