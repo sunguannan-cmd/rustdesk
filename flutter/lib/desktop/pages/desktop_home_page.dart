@@ -60,7 +60,6 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   Timer? _updateTimer;
   bool isCardClosed = false;
 
-  final RxBool _editHover = false.obs;
   final RxBool _block = false.obs;
 
   final GlobalKey _childKey = GlobalKey();
@@ -1577,7 +1576,7 @@ void setPasswordDialog({VoidCallback? notEmptyCallback}) async {
 /// 原来常驻四项清单会把「我的设备」整体往下推，而且开完不消失、不会变绿，
 /// 用户既看不出进度，也感觉没做完。现在摘要全开启后整行消失。
 class _GuideBar extends StatefulWidget {
-  const _GuideBar({super.key});
+  const _GuideBar();
 
   @override
   State<_GuideBar> createState() => _GuideBarState();
@@ -1813,10 +1812,14 @@ class _GuideBarState extends State<_GuideBar> {
           );
         }
 
-        return Dialog(
+        // 用 material 的 AlertDialog，不用 Dialog：
+        // common.dart 里 RustDesk 自己定义了一个 `class Dialog<T>`（对话框管理器），
+        // 两个 import 都有 Dialog，编译器会报 ambiguous_import。
+        return AlertDialog(
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          child: Container(
+          contentPadding: EdgeInsets.zero,
+          content: Container(
             width: 460,
             padding: const EdgeInsets.fromLTRB(24, 20, 24, 16),
             child: Column(
