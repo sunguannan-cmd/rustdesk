@@ -1161,6 +1161,13 @@ class _TabState extends State<_Tab> with RestorationMixin {
     RxBool hover = restoreHover.value.obs;
     return Ink(
       child: InkWell(
+        // uistyle: 页签不画悬停底色。
+        // InkWell 默认会拿主题的 hoverColor 铺一整块，块是通高矩形、圆角为 0，
+        // 鼠标一移上去就露出直角方块，跟里面 6px 圆角的胶囊对不上。
+        // 这里把水波纹/悬停/按下三色全部置空，悬停只体现在指针形状与文字色上。
+        hoverColor: Colors.transparent,
+        splashColor: Colors.transparent,
+        highlightColor: Colors.transparent,
         onHover: (value) {
           hover.value = value;
           restoreHover.value = value;
