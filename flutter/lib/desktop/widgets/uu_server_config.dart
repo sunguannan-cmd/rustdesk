@@ -4,7 +4,6 @@ import 'package:flutter/services.dart';
 // common.dart 里有一个自己的 Dialog<T>，会和 material 的 Dialog 撞名。
 import 'package:flutter_hbb/common.dart' hide Dialog;
 import 'package:flutter_hbb/desktop/widgets/uu_kit.dart';
-import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_hbb/uistyle_server.dart';
 
 /// 服务器配置面板 —— 换服务器不用重新打包，导入一段配置就迁过去。
