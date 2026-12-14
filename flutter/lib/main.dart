@@ -29,6 +29,7 @@ import 'mobile/pages/home_page.dart';
 import 'mobile/pages/server_page.dart';
 import 'mobile/widgets/deploy_dialog.dart';
 import 'models/platform_model.dart';
+import 'uistyle_server.dart';
 
 /// Basic window and launch properties.
 int? kWindowId;
@@ -120,6 +121,9 @@ Future<void> main(List<String> args) async {
 Future<void> initEnv(String appType) async {
   // global shared preference
   await platformFFI.init(appType);
+  // uistyle: 内置服务端地址（ID / 中继 / 账号中心）。必须在任何登录或地址簿
+  // 同步之前写进配置，否则首启会因为 api-server 为空直接登录失败。
+  await ensureUUDefaults();
   // global FFI, use this **ONLY** for global configuration
   // for convenience, use global FFI on mobile platform
   // focus on multi-ffi on desktop first
