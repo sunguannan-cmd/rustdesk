@@ -44,11 +44,20 @@ class _PeerCard extends StatefulWidget {
   _PeerCardState createState() => _PeerCardState();
 }
 
+// uistyle: 卡片底色统一为主色蓝渐变。原先用 str2color 按 ID 哈希随机生成
+// （常出现橘/粉等跳色，与页面蓝色系不协调）。
+const _kPeerCardGradient = LinearGradient(
+  begin: Alignment.topLeft,
+  end: Alignment.bottomRight,
+  colors: [Color(0xFF74A2F8), Color(0xFF4A82F2)],
+);
+const _kPeerCardAccent = Color(0xFF4A82F2);
+
 /// State for the connection page.
 class _PeerCardState extends State<_PeerCard>
     with AutomaticKeepAliveClientMixin {
   var _menuPos = RelativeRect.fill;
-  final double _cardRadius = 16;
+  final double _cardRadius = 14;
   final double _tileRadius = 5;
   final double _borderWidth = 2;
 
@@ -148,7 +157,7 @@ class _PeerCardState extends State<_PeerCard>
       children: [
         Container(
             decoration: BoxDecoration(
-              color: str2color('${peer.id}${peer.platform}', 0x7f),
+              color: _kPeerCardAccent,
               borderRadius: isPortrait
                   ? BorderRadius.circular(_tileRadius)
                   : BorderRadius.only(
@@ -310,7 +319,7 @@ class _PeerCardState extends State<_PeerCard>
               children: [
                 Expanded(
                   child: Container(
-                    color: str2color('${peer.id}${peer.platform}', 0x7f),
+                    decoration: const BoxDecoration(gradient: _kPeerCardGradient),
                     child: Row(
                       children: [
                         Expanded(
@@ -318,9 +327,9 @@ class _PeerCardState extends State<_PeerCard>
                             crossAxisAlignment: CrossAxisAlignment.center,
                             children: [
                               Container(
-                                padding: const EdgeInsets.all(6),
+                                padding: const EdgeInsets.all(4),
                                 child:
-                                    getPlatformImage(peer.platform, size: 60),
+                                    getPlatformImage(peer.platform, size: 38),
                               ),
                               Row(
                                 children: [
@@ -331,8 +340,9 @@ class _PeerCardState extends State<_PeerCard>
                                       child: Text(
                                         name,
                                         style: const TextStyle(
-                                            color: Colors.white70,
-                                            fontSize: 12.5),
+                                            color: Colors.white,
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w500),
                                         textAlign: TextAlign.center,
                                         overflow: TextOverflow.ellipsis,
                                       ),
@@ -350,8 +360,8 @@ class _PeerCardState extends State<_PeerCard>
                                       child: Text(
                                         peer.note,
                                         style: const TextStyle(
-                                            color: Colors.white38,
-                                            fontSize: 11),
+                                            color: Colors.white70,
+                                            fontSize: 10),
                                         textAlign: TextAlign.center,
                                         overflow: TextOverflow.ellipsis,
                                       ),
@@ -359,7 +369,7 @@ class _PeerCardState extends State<_PeerCard>
                                   ],
                                 ),
                             ],
-                          ).paddingOnly(top: 4.0, left: 4.0, right: 4.0),
+                          ).paddingOnly(top: 2.0, left: 4.0, right: 4.0),
                         ),
                       ],
                     ),
@@ -383,10 +393,10 @@ class _PeerCardState extends State<_PeerCard>
                               color:
                                   Theme.of(context).textTheme.titleLarge?.color),
                         )),
-                      ]).paddingSymmetric(vertical: 8)),
+                      ]).paddingSymmetric(vertical: 6)),
                       checkBoxOrActionMoreLandscape(peer, isTile: false),
                     ],
-                  ).paddingSymmetric(horizontal: 12.0),
+                  ).paddingSymmetric(horizontal: 10.0),
                 )
               ],
             ),

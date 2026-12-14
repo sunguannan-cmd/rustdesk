@@ -1,5 +1,5 @@
 name: Flutter Nightly Build
-# build-trigger: 2026-12-15 03:22 (右栏字号收档 + 设备图标列对齐 + 菜单字号 + 修 tab 栏灰块)
+# build-trigger: 2026-12-15 03:50 (右栏字号收档 + 设备图标列对齐 + 菜单字号 + 修 tab 栏灰块 + 卡片改蓝色系并缩小)
 
 on:
   schedule:
