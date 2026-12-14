@@ -1,5 +1,5 @@
 name: Flutter Nightly Build
-# build-trigger: 2026-12-14 13:36 (修 account_store 类型错误后重建)
+# build-trigger: 2026-12-14 17:00 (账号接线：客户端改连自建账号服务器，重新打包)
 
 on:
   schedule:
