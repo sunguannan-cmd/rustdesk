@@ -68,7 +68,10 @@ class Member {
 /// 这是本地单机账号，文件就在用户自己的机器上，目标只是「别让明文密码躺在
 /// 磁盘上」，不追求抗离线爆破到极致，所以不引额外的 KDF 依赖。
 String hashPassword(String password, String salt) {
-  var bytes = utf8.encode('$salt:$password');
+  // 注意类型：utf8.encode 返回 Uint8List，而 Digest.bytes 是 List<int>，
+  // 直接 `var bytes = utf8.encode(...)` 再回填会编译不过（Uint8List ← List<int>）。
+  // 这里显式用 List<int> 承接，编译期就不会再挑类型。
+  List<int> bytes = List<int>.from(utf8.encode('$salt:$password'));
   for (var i = 0; i < 12000; i++) {
     bytes = sha256.convert(bytes).bytes;
   }
