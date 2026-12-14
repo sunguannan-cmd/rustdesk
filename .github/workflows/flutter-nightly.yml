@@ -1,5 +1,5 @@
 name: Flutter Nightly Build
-# build-trigger: 2026-12-14 05:30 (钉 CocoaPods 1.16.1 后重建)
+# build-trigger: 2026-12-14 13:36 (修 account_store 类型错误后重建)
 
 on:
   schedule:
