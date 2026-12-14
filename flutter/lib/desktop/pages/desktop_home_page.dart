@@ -24,6 +24,7 @@ import 'package:window_size/window_size.dart' as window_size;
 import '../widgets/button.dart';
 import '../widgets/uu_account.dart';
 import '../widgets/uu_kit.dart';
+import '../widgets/uu_permission_guide.dart';
 
 class DesktopHomePage extends StatefulWidget {
   const DesktopHomePage({Key? key}) : super(key: key);
@@ -239,11 +240,9 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                 // UU 的左栏从分组直接开始，「我的设备」中心线在 y=82 —— 也就是
                 // 52 的标题栏 + 半个行高；红黄绿由系统绘制，这里只留白并接管拖动。
                 const _UULeftPaneHeader(),
-                // uistyle: 权限只留一行摘要（照 UU 的闸门），点开才是模态窗
-                const Padding(
-                  padding: EdgeInsets.fromLTRB(6, 0, 6, 2),
-                  child: _GuideBar(),
-                ),
+                // uistyle: 左栏不再挂权限行。权限引导改成「首次启动弹一次」，
+                // 之后从右上角 ☰ 菜单 → 系统权限 手动打开。左栏这块空出来留给
+                // 后期的 logo + 应用名（本次不动）。
                 // 分组 1「我的设备」：整行可点收起，右侧挂多机入口
                 UUGroupHeader(
                   icon: Icons.devices,
@@ -689,14 +688,18 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     // uistyle: 没登录时把登录卡片弹出来。账号在服务端，第一次打开这台机器
     // 一定处于未登录状态，弹一次引导登录；登录过就再也不会自己弹。
     // 注意 barrierDismissible 留 true —— 服务端连不上时用户还能先关掉用别处。
+    // 登录卡片之后紧跟权限引导（只在首次、且确实缺权限时弹一次）。
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted || bind.isOutgoingOnly()) return;
-      if (gFFI.userModel.isLogin) return;
-      showDialog(
-        context: context,
-        barrierDismissible: true,
-        builder: (_) => const UUAccountDialog(),
-      );
+      if (!gFFI.userModel.isLogin) {
+        await showDialog(
+          context: context,
+          barrierDismissible: true,
+          builder: (_) => const UUAccountDialog(),
+        );
+        if (!mounted) return;
+      }
+      await uuMaybeShowPermissionGuideOnce(context);
     });
     _updateTimer = periodic_immediate(const Duration(seconds: 1), () async {
       await gFFI.serverModel.fetchID();
@@ -1131,381 +1134,6 @@ void setPasswordDialog({VoidCallback? notEmptyCallback}) async {
   });
 }
 
-/// uistyle: 照 UU 的权限闸门 —— 首页只留一行摘要，点开才是模态窗。
-/// 原来常驻四项清单会把「我的设备」整体往下推，而且开完不消失、不会变绿，
-/// 用户既看不出进度，也感觉没做完。现在摘要全开启后整行消失。
-class _GuideBar extends StatefulWidget {
-  const _GuideBar();
-
-  @override
-  State<_GuideBar> createState() => _GuideBarState();
-}
-
-class _GuideBarState extends State<_GuideBar> {
-  Timer? _timer;
-
-  // 只记「缺什么」，同一份状态同时喂给摘要行和模态窗
-  bool _missScreen = false;
-  bool _missAccess = false;
-  bool _missInput = false;
-  bool _missService = false;
-
-  int get _missingCount =>
-      (_missScreen ? 1 : 0) +
-      (_missAccess ? 1 : 0) +
-      (_missInput ? 1 : 0) +
-      (_missService ? 1 : 0);
-
-  @override
-  void initState() {
-    super.initState();
-    _refresh();
-    _timer = Timer.periodic(const Duration(seconds: 3), (_) => _refresh());
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
-
-  void _refresh() {
-    var missScreen = false;
-    var missAccess = false;
-    var missInput = false;
-    var missService = false;
-    try {
-      final outgoingOnly = bind.isOutgoingOnly();
-      if (isMacOS) {
-        if (!outgoingOnly) {
-          missScreen = !bind.mainIsCanScreenRecording(prompt: false);
-          missAccess = !bind.mainIsProcessTrusted(prompt: false);
-        }
-        missInput = !bind.mainIsCanInputMonitoring(prompt: false);
-      }
-      if (!outgoingOnly &&
-          bind.mainIsInstalled() &&
-          !bind.mainIsInstalledDaemon(prompt: false)) {
-        missService = true;
-      }
-    } catch (e) {
-      debugPrint('perm check failed: $e');
-      return;
-    }
-    if (!mounted) return;
-    if (missScreen != _missScreen ||
-        missAccess != _missAccess ||
-        missInput != _missInput ||
-        missService != _missService) {
-      setState(() {
-        _missScreen = missScreen;
-        _missAccess = missAccess;
-        _missInput = missInput;
-        _missService = missService;
-      });
-    }
-  }
-
-  void _openAccessibility() {
-    bind.mainIsProcessTrusted(prompt: true);
-    launchUrl(Uri.parse(
-        'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility'));
-  }
-
-  void _openScreenRecording() {
-    bind.mainIsCanScreenRecording(prompt: true);
-    // macOS 每个进程只弹一次授权框，之后再点只能靠深链打开设置面板
-    launchUrl(Uri.parse(
-        'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture'));
-  }
-
-  void _openInputMonitoring() {
-    bind.mainIsCanInputMonitoring(prompt: true);
-    launchUrl(Uri.parse(
-        'x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent'));
-  }
-
-  /// 授权后必须换进程才生效（尤其屏幕录制），这里替用户完成「退出并重开」。
-  /// 用 sh 延迟 0.6s 再 open，避开主进程还没退出时的单实例锁。
-  Future<void> _restartApp() async {
-    try {
-      final exe = Platform.resolvedExecutable;
-      if (isMacOS && exe.contains('/Contents/MacOS/')) {
-        final bundle = exe.split('/Contents/MacOS/').first;
-        await Process.start(
-          '/bin/sh',
-          ['-c', 'sleep 0.6; open "\$0"', bundle],
-          mode: ProcessStartMode.detached,
-        );
-      } else {
-        await Process.start(exe, const [], mode: ProcessStartMode.detached);
-      }
-    } catch (e) {
-      debugPrint('restart failed: $e');
-      // 重开失败就别退：直接 exit 会把用户晾在「应用关了又没起来」的境地
-      return;
-    }
-    exit(0);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (_missingCount == 0) return const SizedBox.shrink();
-    const warn = Color(0xFFD9902B);
-    return InkWell(
-      onTap: _openDialog,
-      borderRadius: BorderRadius.circular(6),
-      child: Container(
-        height: 30,
-        padding: const EdgeInsets.symmetric(horizontal: 9),
-        decoration: BoxDecoration(
-          color: warn.withOpacity(0.12),
-          borderRadius: BorderRadius.circular(6),
-        ),
-        child: Row(
-          children: [
-            const Icon(Icons.error_outline, size: 14, color: warn),
-            const SizedBox(width: 6),
-            Expanded(
-              child: Text(
-                // Windows/Linux 上缺的只有「系统服务」，叫「权限」不准确
-                (isMacOS ? '权限待开启 ' : '服务待开启 ') + '$_missingCount 项',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w500,
-                    color: warn),
-              ),
-            ),
-            const Text('去处理',
-                style: TextStyle(fontSize: 13.5, color: warn)),
-            const Icon(Icons.chevron_right, size: 14, color: warn),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Future<void> _openDialog() async {
-    const warn = Color(0xFFD9902B);
-    const green = Color(0xFF34C759);
-
-    await showDialog(
-      context: context,
-      barrierColor: Colors.black.withOpacity(0.28),
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDlg) {
-          // 用户从系统设置勾完回来时，把 ✓ 一起刷出来，不用关窗重开
-          void go(VoidCallback open) {
-            open();
-            Future.delayed(const Duration(milliseconds: 1200), () {
-              if (!mounted) return;
-              _refresh();
-              setDlg(() {});
-            });
-          }
-
-        final tc = Theme.of(ctx).textTheme.titleLarge?.color ?? Colors.black;
-        final muted = tc.withOpacity(0.5);
-        final rowBg = Color.alphaBlend(
-            tc.withOpacity(0.04), Theme.of(ctx).scaffoldBackgroundColor);
-
-        Widget row({
-          required IconData icon,
-          required String title,
-          required String desc,
-          required bool ok,
-          required VoidCallback? onTap,
-          bool dimmed = false,
-        }) {
-          return Container(
-            margin: const EdgeInsets.only(top: 10),
-            padding: const EdgeInsets.fromLTRB(14, 11, 10, 11),
-            decoration: BoxDecoration(
-              color: rowBg,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Row(
-              children: [
-                Icon(icon,
-                    size: 20, color: ok ? green : (dimmed ? muted : warn)),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(title,
-                          style: TextStyle(
-                              fontSize: 14.5,
-                              fontWeight: FontWeight.w600,
-                              color: tc)),
-                      const SizedBox(height: 3),
-                      Text(desc,
-                          style: TextStyle(fontSize: 13, color: muted)),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                if (ok)
-                  Row(children: [
-                    const Icon(Icons.check_circle, size: 15, color: green),
-                    const SizedBox(width: 4),
-                    Text('已授权',
-                        style: const TextStyle(fontSize: 13.5, color: green)),
-                  ])
-                else
-                  TextButton(
-                    onPressed: onTap,
-                    style: TextButton.styleFrom(
-                      foregroundColor: warn,
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      minimumSize: const Size(0, 34),
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    ),
-                    child: const Text('去开启',
-                        style: TextStyle(fontSize: 13.5)),
-                  ),
-              ],
-            ),
-          );
-        }
-
-        // 用 material 的 AlertDialog，不用 Dialog：
-        // common.dart 里 RustDesk 自己定义了一个 `class Dialog<T>`（对话框管理器），
-        // 两个 import 都有 Dialog，编译器会报 ambiguous_import。
-        return AlertDialog(
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          contentPadding: EdgeInsets.zero,
-          content: Container(
-            width: 460,
-            padding: const EdgeInsets.fromLTRB(24, 20, 24, 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(isMacOS ? '系统权限配置' : '系统服务配置',
-                          style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.w600,
-                              color: tc)),
-                    ),
-                    InkResponse(
-                      onTap: () => Navigator.pop(ctx),
-                      radius: 16,
-                      child: Icon(Icons.close, size: 18, color: muted),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  isMacOS
-                      ? '让远端看到并操作这台 Mac，需要下面两项权限。勾选后要重启本应用才会生效。'
-                      : '让它作为系统服务常驻，开机自启、桌面会话不被系统休眠打断。装好后需要重启本应用。',
-                  style: TextStyle(fontSize: 13.5, color: muted, height: 1.4),
-                ),
-                // macOS：辅助功能管操作、屏幕录制管画面，两项都是 macOS 独有的授权；
-                // Windows/Linux 没有这两类权限，不能把它们当成「已授权」展示，
-                // 否则会显示两颗绿勾，等于谎报状态。
-                if (isMacOS) ...[
-                  row(
-                    icon: Icons.keyboard,
-                    title: '辅助功能',
-                    desc: '授权后远端键鼠才能操作这台 Mac',
-                    ok: !_missAccess,
-                    onTap: () => go(_openAccessibility),
-                  ),
-                  row(
-                    icon: Icons.monitor,
-                    title: '屏幕录制',
-                    desc: '授权后远端才能看到这台 Mac 的画面',
-                    ok: !_missScreen,
-                    onTap: () => go(_openScreenRecording),
-                  ),
-                  if (_missInput || _missService) ...[
-                    const SizedBox(height: 14),
-                    Text('另外还需要',
-                        style: TextStyle(fontSize: 13, color: muted)),
-                    if (_missInput)
-                      row(
-                        icon: Icons.settings_remote,
-                        title: '输入监控',
-                        desc: 'Mac 控 Mac 时，把系统快捷键传到远端',
-                        ok: false,
-                        dimmed: true,
-                        onTap: () => go(_openInputMonitoring),
-                      ),
-                    if (_missService)
-                      row(
-                        icon: Icons.dns_outlined,
-                        title: '系统服务 · 开机自启',
-                        desc: '让它作为服务常驻，不被系统休眠打断',
-                        ok: false,
-                        dimmed: true,
-                        onTap: () =>
-                            go(() => bind.mainIsInstalledDaemon(prompt: true)),
-                      ),
-                  ],
-                ] else if (_missService)
-                  row(
-                    icon: Icons.dns_outlined,
-                    title: '系统服务 · 开机自启',
-                    desc: '让它作为服务常驻，开机自动运行',
-                    ok: false,
-                    onTap: () =>
-                        go(() => bind.mainIsInstalledDaemon(prompt: true)),
-                  ),
-                if (isMacOS) ...[
-                  const SizedBox(height: 12),
-                  Text(
-                    '若系统设置列表里没有本应用，点「去开启」跳到对应页面后，把 RustDesk 拖进列表再勾选。',
-                    style: TextStyle(
-                        fontSize: 12.5,
-                        color: muted.withOpacity(0.8),
-                        height: 1.4),
-                  ),
-                ],
-                const SizedBox(height: 8),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(ctx),
-                      style: TextButton.styleFrom(foregroundColor: muted),
-                      child: const Text('稍后'),
-                    ),
-                    const SizedBox(width: 6),
-                    FilledButton(
-                      onPressed: () {
-                        Navigator.pop(ctx);
-                        _restartApp();
-                      },
-                      style: FilledButton.styleFrom(
-                        backgroundColor: MyTheme.accent,
-                        foregroundColor: Colors.white,
-                        minimumSize: const Size(0, 36),
-                        padding: const EdgeInsets.symmetric(horizontal: 18),
-                      ),
-                      child: const Text('重启生效'),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        );
-        },
-      ),
-    );
-    // 弹窗关了之后立刻复查一次，用户勾完回来能马上看到摘要更新
-    if (mounted) _refresh();
-  }
-}
-
 /// uistyle: 左栏顶部的标题栏让位区。
 /// 窗口用 window_manager 的 TitleBarStyle.hidden，红黄绿仍由系统绘制在
 /// (12, 38) 附近，这一块只负责两件事：把首行下推到 UU 的 y=82，以及接管拖动。
@@ -1656,6 +1284,9 @@ class _UUWindowActions extends StatelessWidget {
           if (DesktopSettingPage.tabKeys.isNotEmpty) {
             DesktopSettingPage.switch2page(DesktopSettingPage.tabKeys[0]);
           }
+        } else if (v == 'permissions') {
+          // 权限行从左栏撤掉后，这里是唯一的手动入口（首次启动会自动弹一次）
+          uuShowPermissionGuide(context);
         } else if (v == 'about') {
           showToast(translate('About'));
         } else if (v == 'account') {
@@ -1671,6 +1302,7 @@ class _UUWindowActions extends StatelessWidget {
           child: Text(gFFI.userModel.isLogin ? '账号信息' : '登录账号'),
         ),
         const PopupMenuItem(value: 'settings', child: Text('设置')),
+        const PopupMenuItem(value: 'permissions', child: Text('系统权限')),
         const PopupMenuItem(value: 'about', child: Text('关于')),
         if (gFFI.userModel.isLogin)
           const PopupMenuItem(value: 'logout', child: Text('退出登录')),
