@@ -3,19 +3,25 @@ import 'package:flutter_hbb/models/platform_model.dart';
 
 /// 内置服务端地址（自建 RustDesk 服务）。
 ///
-/// 一台服务器上同时跑三件事，客户端这边对应三个地址 + 一把钥匙：
-///   - hbbs（ID 服务器）62.234.50.173:21116 —— 设备互相找到对方
-///   - hbbr（中继服务器）62.234.50.173:21117 —— 打不通直连时中转
+/// 一台服务器上同时跑两件事 —— 只做握手，不做中转：
+///   - hbbs（ID 服务器）62.234.50.173:21116 —— 设备互相找到对方、交换地址
 ///   - rustdesk-api（账号中心）http://62.234.50.173:21114 —— 登录、账号、设备清单
 ///   - key —— 这台 hbbs 的公钥，客户端用它验证「对面确实是自家服务器」，不是身份凭据
+///
+/// **中继（hbbr:21117）按产品要求已撤下**：画面只在两端之间直连（P2P）传输，
+/// 服务器不转发任何画面数据。打不通直连就是连不上，不做中转兜底 ——
+/// 这是刻意的取舍，不是故障。服务端 hbbr 已 stop + disable，见手册 §11。
 ///
 /// 这些都是「出厂设置」：只在配置项为空时写入一次，之后用户在
 /// 设置→网络 里改成别的一样生效，不会被这里覆盖。
 /// 换服务器不必重新打包 —— 登录页的「服务器配置」里导入新配置即可。
 const kUUIdServer = '62.234.50.173';
-const kUURelayServer = '62.234.50.173';
 const kUUApiServer = 'http://62.234.50.173:21114';
 const kUUServerKey = 'sgn-home-2026';
+
+/// 早期版本默认写入过的中继地址。现在中继已撤，启动时要把这个残留值清掉，
+/// 否则客户端还会拿着它去连一个已经关掉的服务。用户手填的其他地址不动。
+const _kLegacyRelayServer = '62.234.50.173';
 
 /// 给界面显示用的一句话地址（去掉协议前缀，避免一行太长）。
 String uuHostLabel(String api) =>
@@ -37,11 +43,13 @@ Future<void> ensureUUDefaults() async {
   if (_blank(bind.mainGetOptionSync(key: 'custom-rendezvous-server'))) {
     await bind.mainSetOption(key: 'custom-rendezvous-server', value: kUUIdServer);
   }
-  if (_blank(bind.mainGetOptionSync(key: 'relay-server'))) {
-    await bind.mainSetOption(key: 'relay-server', value: kUURelayServer);
-  }
   if (_blank(bind.mainGetOptionSync(key: 'key'))) {
     await bind.mainSetOption(key: 'key', value: kUUServerKey);
+  }
+  // 中继已撤：清掉早期版本写入的默认中继地址，让客户端不去连一个关闭的端口。
+  final relay = bind.mainGetOptionSync(key: 'relay-server').trim();
+  if (relay == _kLegacyRelayServer) {
+    await bind.mainSetOption(key: 'relay-server', value: '');
   }
 }
 
@@ -49,7 +57,8 @@ Future<void> ensureUUDefaults() async {
 /// 用户在设置里改过、或导入过新配置，这里读到的就是新的。
 Future<ServerConfig> uuCurrentConfig() async => ServerConfig(
       idServer: bind.mainGetOptionSync(key: 'custom-rendezvous-server'),
-      relayServer: bind.mainGetOptionSync(key: 'relay-server'),
+      // 中继已撤：导出/展示都不带它，免得这串码发出去又被人当中继地址用。
+      relayServer: '',
       apiServer: await bind.mainGetApiServer(),
       key: bind.mainGetOptionSync(key: 'key'),
     );
@@ -109,7 +118,8 @@ ServerConfig? uuParseConfig(String raw) {
 
   final c = ServerConfig(
     idServer: pick(['host', 'id', 'id-server', 'idserver', 'server', 'hbbs']),
-    relayServer: pick(['relay', 'relay-server', 'relayserver', 'hbbr']),
+    // 中继已撤：别人发来的配置里就算带了 relay 也丢掉，不让它悄悄生效。
+    relayServer: '',
     apiServer: pick(['api', 'api-server', 'apiserver']),
     key: pick(['key', 'public-key', 'pubkey', 'publickey']),
   );

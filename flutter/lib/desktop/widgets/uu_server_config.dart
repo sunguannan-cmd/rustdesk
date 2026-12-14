@@ -142,7 +142,7 @@ class _UUServerConfigDialogState extends State<UUServerConfigDialog> {
                             color: Color(0xFF1A1A1A))),
                     const SizedBox(height: 4),
                     const Text(
-                      '粘贴配置码，或 host= / relay= / api= / key= 四行',
+                      '粘贴配置码，或 host= / api= / key= 三行（不需要中继）',
                       style: TextStyle(fontSize: 12, color: UU.textMuted),
                     ),
                     const SizedBox(height: 10),
@@ -220,12 +220,37 @@ class _UUServerConfigDialogState extends State<UUServerConfigDialog> {
           : Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _row('ID 服务器', c.idServer, '设备靠它互相找到对方'),
-                _row('中继服务器', c.relayServer, '直连不通时由它转发画面'),
+                _row('ID 服务器', c.idServer, '只做握手：帮两台设备交换地址'),
                 _row('API 服务器', c.apiServer, '登录、账号、设备清单'),
                 _row('Key', c.key, '校验对面是不是自家服务器'),
+                _relayOffRow(),
               ],
             ),
+    );
+  }
+
+  /// 中继已按产品要求撤下 —— 这里说清楚，免得用户把「连不上」当成配置错。
+  Widget _relayOffRow() {
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SizedBox(
+            width: 78,
+            child: Text('中继',
+                style: TextStyle(fontSize: 12.5, color: UU.textSecondary)),
+          ),
+          Expanded(
+            child: Text(
+              '已关闭。画面只在两台设备之间直连，不经服务器转发；'
+              '打不通直连就是连不上，这是设定，不是故障。',
+              style: const TextStyle(
+                  fontSize: 11.5, height: 1.45, color: UU.textMuted),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -281,7 +306,7 @@ class _UUServerConfigDialogState extends State<UUServerConfigDialog> {
         decoration: const InputDecoration(
           isDense: true,
           border: InputBorder.none,
-          hintText: 'host=1.2.3.4\nrelay=1.2.3.4\napi=http://1.2.3.4:21114\nkey=xxxx',
+          hintText: 'host=1.2.3.4\napi=http://1.2.3.4:21114\nkey=xxxx',
           hintStyle: TextStyle(fontSize: 12, color: Color(0xFFB4B4B8)),
         ),
       ),
