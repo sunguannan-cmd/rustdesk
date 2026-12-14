@@ -30,44 +30,49 @@ class _UUAllDevicesPageState extends State<UUAllDevicesPage> {
   @override
   Widget build(BuildContext context) {
     final model = gFFI.recentPeersModel;
-    return ChangeNotifierProvider<Peers>.value(
-      value: model,
-      child: Consumer<Peers>(builder: (context, peers, _) {
-        final localId = gFFI.serverModel.serverId.text.trim();
-        final computers =
-            peers.peers.where((p) => !_isMobile(p.platform)).toList();
-        final mobiles =
-            peers.peers.where((p) => _isMobile(p.platform)).toList();
+    // 设备来源：登录后以服务端地址簿为准 —— 同一账号换台机器登录看到的是同一份
+    // 清单；没登录或地址簿还没拉回来时，退回本机「最近连接」。
+    return Obx(() {
+      final abPeers = gFFI.abModel.currentAbPeers.toList();
+      final useAb = gFFI.userModel.isLogin && abPeers.isNotEmpty;
+      return ChangeNotifierProvider<Peers>.value(
+        value: model,
+        child: Consumer<Peers>(builder: (context, peers, _) {
+          final localId = gFFI.serverModel.serverId.text.trim();
+          final all = useAb ? abPeers : peers.peers;
+          final computers = all.where((p) => !_isMobile(p.platform)).toList();
+          final mobiles = all.where((p) => _isMobile(p.platform)).toList();
 
-        return SingleChildScrollView(
-          padding: const EdgeInsets.only(bottom: 24),
-          child: UUContentPadding(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const SizedBox(height: 8),
-                if (!_tipClosed)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 26),
-                    child: _tipBar(context),
-                  ),
-                if (computers.isNotEmpty) ...[
-                  _groupHeader(context, '电脑', computers.length),
-                  ...computers.map((p) => _card(context, p, localId)),
-                  const SizedBox(height: 14),
+          return SingleChildScrollView(
+            padding: const EdgeInsets.only(bottom: 24),
+            child: UUContentPadding(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const SizedBox(height: 8),
+                  if (!_tipClosed)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 26),
+                      child: _tipBar(context),
+                    ),
+                  if (computers.isNotEmpty) ...[
+                    _groupHeader(context, '电脑', computers.length),
+                    ...computers.map((p) => _card(context, p, localId)),
+                    const SizedBox(height: 14),
+                  ],
+                  if (mobiles.isNotEmpty) ...[
+                    _groupHeader(context, '手机/平板', mobiles.length),
+                    ...mobiles.map((p) => _card(context, p, localId)),
+                    const SizedBox(height: 14),
+                  ],
+                  if (all.isEmpty) _empty(context),
                 ],
-                if (mobiles.isNotEmpty) ...[
-                  _groupHeader(context, '手机/平板', mobiles.length),
-                  ...mobiles.map((p) => _card(context, p, localId)),
-                  const SizedBox(height: 14),
-                ],
-                if (peers.peers.isEmpty) _empty(context),
-              ],
+              ),
             ),
-          ),
-        );
-      }),
-    );
+          );
+        }),
+      );
+    });
   }
 
   /// 顶部提示条：浅灰底 + 蓝色 ⓘ + 粗体标题 + 两行说明 + 右上 ✕。
@@ -197,6 +202,7 @@ class _UUAllDevicesPageState extends State<UUAllDevicesPage> {
   }
 
   Widget _empty(BuildContext context) {
+    final loggedIn = gFFI.userModel.isLogin;
     return Container(
       margin: const EdgeInsets.only(top: 40),
       alignment: Alignment.center,
@@ -207,7 +213,11 @@ class _UUAllDevicesPageState extends State<UUAllDevicesPage> {
           Text('还没有设备',
               style: TextStyle(fontSize: 14, color: UU.fg2(context))),
           const SizedBox(height: 4),
-          Text('在左栏「开始协助」里输入对方 ID 连一次，设备会自动留在这里',
+          Text(
+              loggedIn
+                  ? '在这台机器上登录后，它会自动登记到账号里，其他机器登录同一账号即可看到'
+                  : '登录账号后，你这台机器会自动出现在设备列表里',
+              textAlign: TextAlign.center,
               style: TextStyle(fontSize: 12.5, color: UU.fg3(context))),
         ],
       ),
