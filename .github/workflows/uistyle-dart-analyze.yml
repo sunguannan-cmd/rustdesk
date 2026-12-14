@@ -52,15 +52,14 @@ jobs:
           bash .github/patches/apply_flutter_3.44_source_patches.sh || echo "PATCH FAILED"
           cd flutter && flutter pub get || echo "PUB GET FAILED"
 
-      - name: Analyze changed files
+      - name: Analyze (整目录，不再按文件枚举)
+        # uistyle: 上一版这里按 5 个文件枚举，account_store.dart 不在名单里，
+        # 于是它第 73 行的类型错误（Uint8List ← List<int>）被漏过去，
+        # 分析显示 success，macOS 打包却在 kernel_snapshot 阶段失败。
+        # 现在直接分析整个目录，任何新文件都自动进检查范围。
         run: |
           mkdir -p out
-          dart analyze \
-            flutter/lib/desktop/pages/connection_page.dart \
-            flutter/lib/desktop/pages/desktop_home_page.dart \
-            flutter/lib/common.dart \
-            flutter/lib/common/widgets/peers_view.dart \
-            flutter/lib/common/widgets/peer_tab_page.dart \
+          dart analyze flutter/lib/desktop flutter/lib/common.dart flutter/lib/common \
             > out/analyze.txt 2>&1 || true
           echo "----- analyze output -----"
           cat out/analyze.txt
