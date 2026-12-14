@@ -1,5 +1,5 @@
 name: Flutter Nightly Build
-# build-trigger: 2026-12-14 17:05 (账号接线修好 bind/Dialog 冲突后，正式出包)
+# build-trigger: 2026-12-14 17:15 (加服务器配置导入入口后重新出包)
 
 on:
   schedule:

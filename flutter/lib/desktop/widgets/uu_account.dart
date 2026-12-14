@@ -8,6 +8,7 @@ import 'package:get/get.dart';
 import 'package:flutter_hbb/common.dart' hide Dialog;
 import 'package:flutter_hbb/common/hbbs/hbbs.dart';
 import 'package:flutter_hbb/desktop/widgets/uu_kit.dart';
+import 'package:flutter_hbb/desktop/widgets/uu_server_config.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_hbb/uistyle_server.dart';
 
@@ -35,6 +36,33 @@ class _UUAccountDialogState extends State<UUAccountDialog> {
   bool _agree = false;
   String? _error;
   bool _busy = false;
+
+  /// 底部那行「账号服务 xxx」显示的是当前生效的地址，不是编译进来的常量 ——
+  /// 换过服务器、导入过新配置之后要跟着变，否则用户看到的地址是错的。
+  String _apiLabel = '读取中…';
+
+  @override
+  void initState() {
+    super.initState();
+    _refreshServerLabel();
+  }
+
+  Future<void> _refreshServerLabel() async {
+    final c = await uuCurrentConfig();
+    if (!mounted) return;
+    setState(() => _apiLabel =
+        c.apiServer.trim().isEmpty ? '未设置' : uuHostLabel(c.apiServer));
+  }
+
+  /// 换服务器 / 首次部署时在这里填，不用重新打包，也不用进设置页翻。
+  Future<void> _openServerConfig() async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => const UUServerConfigDialog(),
+    );
+    if (!mounted) return;
+    await _refreshServerLabel();
+  }
 
   @override
   void dispose() {
@@ -106,7 +134,7 @@ class _UUAccountDialogState extends State<UUAccountDialog> {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _error = '连不上账号服务 $kUUApiServerLabel';
+        _error = '连不上账号服务 $_apiLabel';
       });
       debugPrint('uu login failed: $e');
     }
@@ -149,12 +177,45 @@ class _UUAccountDialogState extends State<UUAccountDialog> {
                 );
               }),
             ),
-            const SizedBox(height: 18),
-            Text(
-              '内部系统 · 账号服务 $kUUApiServerLabel',
-              style: TextStyle(fontSize: 11.5, color: UU.textMuted),
+            const SizedBox(height: 14),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Flexible(
+                  child: Text(
+                    '账号服务 $_apiLabel',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style:
+                        const TextStyle(fontSize: 11.5, color: UU.textMuted),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                _serverConfigLink(),
+              ],
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 「服务器配置」小入口。换服务器时从这里导入新配置即可迁移，
+  /// 不需要重新打包，也不必去设置页里翻网络那一栏。
+  Widget _serverConfigLink() {
+    return InkWell(
+      onTap: _openServerConfig,
+      borderRadius: BorderRadius.circular(4),
+      child: const Padding(
+        padding: EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.dns_outlined, size: 12, color: Color(0xFF2E6BF6)),
+            SizedBox(width: 3),
+            Text('服务器配置',
+                style: TextStyle(fontSize: 11.5, color: Color(0xFF2E6BF6))),
           ],
         ),
       ),
