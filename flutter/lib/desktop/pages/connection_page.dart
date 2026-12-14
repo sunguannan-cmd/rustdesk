@@ -6,7 +6,6 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_hbb/common/widgets/connection_page_title.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/desktop/widgets/popup_menu.dart';
 import 'package:flutter_hbb/models/state_model.dart';
@@ -424,22 +423,35 @@ class _ConnectionPageState extends State<ConnectionPage>
   /// UI for the remote ID TextField.
   /// Search for a peer.
   Widget _buildRemoteIDTextField(BuildContext context) {
+    // uistyle 2026-12-14: 原来这里是「白卡 + 大阴影 + 22 号标题」，和首页的
+    // 浅灰卡、14.5 号正文完全两套。改成与首页卡片同一套：UU.fill 底、1px 描边、
+    // 圆角 10、标题 14.5/500，输入框 15 号带描边，按钮 36 高主色蓝。
     var w = Container(
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(24, 22, 24, 20),
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
       decoration: BoxDecoration(
-          color: Theme.of(context).cardColor,
-          borderRadius: const BorderRadius.all(Radius.circular(16)),
-          boxShadow: [
-            BoxShadow(
-                color: Colors.black.withOpacity(0.07),
-                blurRadius: 20,
-                offset: const Offset(0, 4)),
-          ]),
+          color: UU.fill(context),
+          borderRadius: const BorderRadius.all(Radius.circular(10)),
+          border: Border.all(color: UU.border(context))),
       child: Ink(
         child: Column(
           children: [
-            getConnectionPageTitle(context, false).marginOnly(bottom: 15),
+            Row(
+              children: [
+                Text('控制远程桌面',
+                    style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w500,
+                        color: UU.fg(context))),
+                const SizedBox(width: 4),
+                Tooltip(
+                  waitDuration: const Duration(milliseconds: 300),
+                  message: translate('id_input_tip'),
+                  child: Icon(Icons.help_outline_outlined,
+                      size: 14, color: UU.fg3(context)),
+                ),
+              ],
+            ).marginOnly(bottom: 12),
             Row(
               children: [
                 Expanded(
@@ -501,27 +513,42 @@ class _ConnectionPageState extends State<ConnectionPage>
                   ) {
                     updateTextAndPreserveSelection(
                         fieldTextEditingController, _idController.text);
-                    return Obx(() => TextField(
+                        return Obx(() => TextField(
                           autocorrect: false,
                           enableSuggestions: false,
                           keyboardType: TextInputType.visiblePassword,
                           focusNode: fieldFocusNode,
-                          style: const TextStyle(
-                            fontFamily: 'WorkSans',
-                            fontSize: 21,
+                          style: TextStyle(
+                            fontSize: 15,
                             height: 1.3,
+                            color: UU.fg(context),
                           ),
                           maxLines: 1,
-                          cursorColor:
-                              Theme.of(context).textTheme.titleLarge?.color,
+                          cursorColor: UU.accent,
                           decoration: InputDecoration(
-                              filled: false,
+                              filled: true,
+                              fillColor: Theme.of(context).scaffoldBackgroundColor,
                               counterText: '',
+                              isDense: true,
                               hintText: _idInputFocused.value
                                   ? null
                                   : translate('Enter Remote ID'),
+                              hintStyle: TextStyle(
+                                  fontSize: 15, color: UU.fg3(context)),
                               contentPadding: const EdgeInsets.symmetric(
-                                  horizontal: 14, vertical: 11)),
+                                  horizontal: 12, vertical: 11),
+                              border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                  borderSide:
+                                      BorderSide(color: UU.border(context))),
+                              enabledBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                  borderSide:
+                                      BorderSide(color: UU.border(context))),
+                              focusedBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                  borderSide:
+                                      const BorderSide(color: UU.accent))),
                           controller: fieldTextEditingController,
                           inputFormatters: [IDTextInputFormatter()],
                           onChanged: (v) {
@@ -603,15 +630,20 @@ class _ConnectionPageState extends State<ConnectionPage>
               ],
             ),
             Padding(
-              padding: const EdgeInsets.only(top: 13.0),
+              padding: const EdgeInsets.only(top: 12.0),
               child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
                 SizedBox(
-                  height: 40.0,
+                  height: 36.0,
                   child: ElevatedButton(
                     style: ElevatedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 22),
+                      backgroundColor: UU.accent,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      minimumSize: const Size(0, 36),
+                      textStyle: const TextStyle(fontSize: 13.5),
                       shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10)),
+                          borderRadius: BorderRadius.circular(8)),
                     ),
                     onPressed: () {
                       onConnect();
@@ -621,10 +653,10 @@ class _ConnectionPageState extends State<ConnectionPage>
                 ),
                 const SizedBox(width: 8),
                 Container(
-                  height: 40.0,
-                  width: 40.0,
+                  height: 36.0,
+                  width: 36.0,
                   decoration: BoxDecoration(
-                    border: Border.all(color: Theme.of(context).dividerColor),
+                    border: Border.all(color: UU.border(context)),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Center(

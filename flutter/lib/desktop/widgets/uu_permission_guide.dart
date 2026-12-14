@@ -6,6 +6,8 @@ import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'uu_kit.dart';
+
 /// uistyle: 系统权限引导 —— 首次启动弹一次，之后不再打扰。
 ///
 /// 之前是左栏常驻一行橙黄色「权限待开启 N 项」，问题有三：
@@ -181,13 +183,12 @@ class _UUPermissionGuideDialogState extends State<UUPermissionGuideDialog> {
 
   @override
   Widget build(BuildContext context) {
-    const warn = Color(0xFFD9902B);
+    // uistyle 2026-12-14: 字号/颜色全部改成 UU 首页那一套（见 uu_kit.dart 的 UU 常量），
+    // 之前标题 18、正文 13.5 比首页大一号，橙黄 #D9902B 也和整体不搭。
     const green = Color(0xFF34C759);
-
-    final tc = Theme.of(context).textTheme.titleLarge?.color ?? Colors.black;
-    final muted = tc.withOpacity(0.5);
-    final rowBg = Color.alphaBlend(
-        tc.withOpacity(0.04), Theme.of(context).scaffoldBackgroundColor);
+    final fg = UU.fg(context);      // 首页正文色 14.5 号字用这个
+    final fg2 = UU.fg2(context);    // 说明文字 12.5 号字用这个
+    final accent = UU.accent;       // 待处理状态统一用主色蓝，不再用橙黄
 
     Widget row({
       required IconData icon,
@@ -198,15 +199,17 @@ class _UUPermissionGuideDialogState extends State<UUPermissionGuideDialog> {
       bool dimmed = false,
     }) {
       return Container(
-        margin: const EdgeInsets.only(top: 10),
+        margin: const EdgeInsets.only(top: 8),
         padding: const EdgeInsets.fromLTRB(14, 11, 10, 11),
         decoration: BoxDecoration(
-          color: rowBg,
+          color: UU.fill(context),
           borderRadius: BorderRadius.circular(10),
         ),
         child: Row(
           children: [
-            Icon(icon, size: 20, color: ok ? green : (dimmed ? muted : warn)),
+            Icon(icon,
+                size: 19,
+                color: ok ? green : (dimmed ? UU.fg3(context) : accent)),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -215,31 +218,33 @@ class _UUPermissionGuideDialogState extends State<UUPermissionGuideDialog> {
                   Text(title,
                       style: TextStyle(
                           fontSize: 14.5,
-                          fontWeight: FontWeight.w600,
-                          color: tc)),
-                  const SizedBox(height: 3),
-                  Text(desc, style: TextStyle(fontSize: 13, color: muted)),
+                          fontWeight: FontWeight.w500,
+                          color: fg)),
+                  const SizedBox(height: 2),
+                  Text(desc,
+                      style: TextStyle(
+                          fontSize: 12.5, height: 1.4, color: fg2)),
                 ],
               ),
             ),
             const SizedBox(width: 8),
             if (ok)
               Row(children: [
-                const Icon(Icons.check_circle, size: 15, color: green),
+                const Icon(Icons.check_circle, size: 14, color: green),
                 const SizedBox(width: 4),
                 Text('已授权',
-                    style: const TextStyle(fontSize: 13.5, color: green)),
+                    style: TextStyle(fontSize: 12.5, color: green)),
               ])
             else
               TextButton(
                 onPressed: onTap,
                 style: TextButton.styleFrom(
-                  foregroundColor: warn,
+                  foregroundColor: dimmed ? fg2 : accent,
                   padding: const EdgeInsets.symmetric(horizontal: 8),
-                  minimumSize: const Size(0, 34),
+                  minimumSize: const Size(0, 32),
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
-                child: const Text('去开启', style: TextStyle(fontSize: 13.5)),
+                child: const Text('去开启', style: TextStyle(fontSize: 13)),
               ),
           ],
         ),
@@ -250,10 +255,11 @@ class _UUPermissionGuideDialogState extends State<UUPermissionGuideDialog> {
     // common.dart 里 RustDesk 自己定义了一个 `class Dialog<T>`（对话框管理器），
     // 两个 import 都有 Dialog，编译器会报 ambiguous_import。
     return AlertDialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       contentPadding: EdgeInsets.zero,
       content: Container(
-        width: 460,
+        width: 440,
         padding: const EdgeInsets.fromLTRB(24, 20, 24, 16),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -267,23 +273,23 @@ class _UUPermissionGuideDialogState extends State<UUPermissionGuideDialog> {
                           ? (isMacOS ? '开启系统权限' : '开启系统服务')
                           : (isMacOS ? '系统权限配置' : '系统服务配置'),
                       style: TextStyle(
-                          fontSize: 18,
+                          fontSize: 15.5,
                           fontWeight: FontWeight.w600,
-                          color: tc)),
+                          color: fg)),
                 ),
                 InkResponse(
                   onTap: () => Navigator.pop(context),
                   radius: 16,
-                  child: Icon(Icons.close, size: 18, color: muted),
+                  child: Icon(Icons.close, size: 17, color: fg2),
                 ),
               ],
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 8),
             Text(
               isMacOS
                   ? '让远端看到并操作这台 Mac，需要下面两项权限。勾选后要重启本应用才会生效。'
                   : '让它作为系统服务常驻，开机自启、桌面会话不被系统休眠打断。装好后需要重启本应用。',
-              style: TextStyle(fontSize: 13.5, color: muted, height: 1.4),
+              style: TextStyle(fontSize: 12.5, color: fg2, height: 1.6),
             ),
             // macOS：辅助功能管操作、屏幕录制管画面，两项都是 macOS 独有的授权；
             // Windows/Linux 没有这两类权限，不能把它们当成「已授权」展示，
@@ -304,8 +310,8 @@ class _UUPermissionGuideDialogState extends State<UUPermissionGuideDialog> {
                 onTap: _openScreenRecording,
               ),
               if (_st.missInput || _st.missService) ...[
-                const SizedBox(height: 14),
-                Text('另外还需要', style: TextStyle(fontSize: 13, color: muted)),
+                const SizedBox(height: 12),
+                Text('另外还需要', style: TextStyle(fontSize: 12.5, color: fg2)),
                 if (_st.missInput)
                   row(
                     icon: Icons.settings_remote,
@@ -334,29 +340,27 @@ class _UUPermissionGuideDialogState extends State<UUPermissionGuideDialog> {
                 onTap: () => bind.mainIsInstalledDaemon(prompt: true),
               ),
             if (isMacOS) ...[
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
               Text(
                 '若系统设置列表里没有本应用，点「去开启」跳到对应页面后，把 RustDesk 拖进列表再勾选。',
-                style: TextStyle(
-                    fontSize: 12.5, color: muted.withOpacity(0.8), height: 1.4),
+                style: TextStyle(fontSize: 12.5, color: UU.fg3(context), height: 1.5),
               ),
             ],
             if (widget.firstTime) ...[
-              const SizedBox(height: 6),
+              const SizedBox(height: 4),
               Text(
                 '以后想再处理，从右上角 ☰ 菜单 → 系统权限 打开。',
-                style: TextStyle(
-                    fontSize: 12.5, color: muted.withOpacity(0.8), height: 1.4),
+                style: TextStyle(fontSize: 12.5, color: UU.fg3(context), height: 1.5),
               ),
             ],
-            const SizedBox(height: 8),
+            const SizedBox(height: 12),
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
                 TextButton(
                   onPressed: () => Navigator.pop(context),
-                  style: TextButton.styleFrom(foregroundColor: muted),
-                  child: const Text('稍后'),
+                  style: TextButton.styleFrom(foregroundColor: fg2),
+                  child: const Text('稍后', style: TextStyle(fontSize: 13.5)),
                 ),
                 const SizedBox(width: 6),
                 FilledButton(
@@ -365,12 +369,15 @@ class _UUPermissionGuideDialogState extends State<UUPermissionGuideDialog> {
                     _restartApp();
                   },
                   style: FilledButton.styleFrom(
-                    backgroundColor: MyTheme.accent,
+                    backgroundColor: accent,
                     foregroundColor: Colors.white,
                     minimumSize: const Size(0, 36),
                     padding: const EdgeInsets.symmetric(horizontal: 18),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8)),
                   ),
-                  child: const Text('重启生效'),
+                  child:
+                      const Text('重启生效', style: TextStyle(fontSize: 13.5)),
                 ),
               ],
             ),

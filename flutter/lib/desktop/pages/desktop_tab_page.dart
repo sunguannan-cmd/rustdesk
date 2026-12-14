@@ -96,15 +96,10 @@ class _DesktopTabPageState extends State<DesktopTabPage> {
             backgroundColor: Theme.of(context).colorScheme.background,
             body: DesktopTab(
               controller: tabController,
-              tail: Offstage(
-                offstage: bind.isIncomingOnly() || bind.isDisableSettings(),
-                child: ActionIcon(
-                  message: 'Settings',
-                  icon: IconFont.menu,
-                  onTap: DesktopTabPage.onAddSetting,
-                  isClose: false,
-                ),
-              ),
+              // uistyle 2026-12-14: 原来这右端挂了个 ☰（点开 = 新建设置页），
+              // 和我们右上角胶囊里的 ☰ 重复了，用户要求只留一个 —— 删掉这个。
+              // 设置入口走右上角胶囊 → ☰ → 设置。
+              tail: null,
             )));
     return isMacOS || kUseCompatibleUiMode
         ? tabWidget

@@ -685,20 +685,10 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     gFFI.abModel.peersModel.addListener(_onAbChanged);
     // 登录 / 退出也要重算左栏数据源。
     _accountWorker = ever(gFFI.userModel.userName, (_) => setState(() {}));
-    // uistyle: 没登录时把登录卡片弹出来。账号在服务端，第一次打开这台机器
-    // 一定处于未登录状态，弹一次引导登录；登录过就再也不会自己弹。
-    // 注意 barrierDismissible 留 true —— 服务端连不上时用户还能先关掉用别处。
-    // 登录卡片之后紧跟权限引导（只在首次、且确实缺权限时弹一次）。
+    // uistyle 2026-12-14: 登录卡片不再自己弹 —— 用户明确要求「点右上头像才出现」。
+    // 首次启动只做一件事：缺权限时弹一次引导（弹过就不再出现）。
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted || bind.isOutgoingOnly()) return;
-      if (!gFFI.userModel.isLogin) {
-        await showDialog(
-          context: context,
-          barrierDismissible: true,
-          builder: (_) => const UUAccountDialog(),
-        );
-        if (!mounted) return;
-      }
       await uuMaybeShowPermissionGuideOnce(context);
     });
     _updateTimer = periodic_immediate(const Duration(seconds: 1), () async {
@@ -1185,17 +1175,13 @@ class _UUWindowActions extends StatelessWidget {
         ),
         child: Row(
           children: [
+            // uistyle 2026-12-14: 这个位置只留图标，不绑功能 ——
+            // 连过哪些设备在左栏已经能看，用户另有用途，先当占位。
             _actionIcon(
               context,
-              icon: Icons.window_outlined,
-              tooltip: '在新窗口打开会话',
-              onTap: () => _openNewSessionWindow(context),
-            ),
-            _actionIcon(
-              context,
-              icon: Icons.notifications_none,
-              tooltip: '检查更新',
-              onTap: () => showToast(translate('About')),
+              icon: Icons.grid_view_rounded,
+              tooltip: '',
+              onTap: null,
             ),
             _accountEntry(context),
             _menuEntry(context),
@@ -1208,18 +1194,21 @@ class _UUWindowActions extends StatelessWidget {
   Widget _actionIcon(BuildContext context,
       {required IconData icon,
       required String tooltip,
-      required VoidCallback onTap}) {
+      required VoidCallback? onTap}) {
+    final child = SizedBox(
+      width: 38,
+      height: 44,
+      child: Icon(icon, size: 17, color: UU.fg2(context)),
+    );
+    // 没有功能的占位图标不挂 Tooltip，免得鼠标悬停弹一个空框
+    if (onTap == null) return child;
     return Tooltip(
       message: tooltip,
       waitDuration: const Duration(milliseconds: 400),
       child: InkResponse(
         onTap: onTap,
         radius: 20,
-        child: SizedBox(
-          width: 38,
-          height: 44,
-          child: Icon(icon, size: 17, color: UU.fg2(context)),
-        ),
+        child: child,
       ),
     );
   }
@@ -1287,36 +1276,15 @@ class _UUWindowActions extends StatelessWidget {
         } else if (v == 'permissions') {
           // 权限行从左栏撤掉后，这里是唯一的手动入口（首次启动会自动弹一次）
           uuShowPermissionGuide(context);
-        } else if (v == 'about') {
-          showToast(translate('About'));
-        } else if (v == 'account') {
-          _showAccountSheet(context);
-        } else if (v == 'logout') {
-          gFFI.userModel.logOut();
-          showToast('已退出登录');
         }
       },
-      itemBuilder: (_) => [
-        PopupMenuItem(
-          value: 'account',
-          child: Text(gFFI.userModel.isLogin ? '账号信息' : '登录账号'),
-        ),
-        const PopupMenuItem(value: 'settings', child: Text('设置')),
-        const PopupMenuItem(value: 'permissions', child: Text('系统权限')),
-        const PopupMenuItem(value: 'about', child: Text('关于')),
-        if (gFFI.userModel.isLogin)
-          const PopupMenuItem(value: 'logout', child: Text('退出登录')),
+      // uistyle 2026-12-14: 只留「设置」和「系统权限」。
+      // 账号信息归头像、退出登录归设置页，关于没有实际内容，都撤掉。
+      itemBuilder: (_) => const [
+        PopupMenuItem(value: 'settings', child: Text('设置')),
+        PopupMenuItem(value: 'permissions', child: Text('系统权限')),
       ],
     );
-  }
-
-  Future<void> _openNewSessionWindow(BuildContext context) async {
-    final peers = gFFI.recentPeersModel.peers.where((p) => p.online).toList();
-    if (peers.isEmpty) {
-      showToast('当前没有在线设备');
-      return;
-    }
-    await rustDeskWinManager.newRemoteDesktop(peers.first.id);
   }
 
   void _showAccountSheet(BuildContext context) {
