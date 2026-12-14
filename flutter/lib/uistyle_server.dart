@@ -1,4 +1,3 @@
-import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 
 /// 内置服务端地址（自建 RustDesk 服务）。
