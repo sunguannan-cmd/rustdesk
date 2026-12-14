@@ -1,5 +1,5 @@
 name: Flutter Nightly Build
-# build-trigger: 2026-12-14 19:09 (重试：上次排队 21 分钟未分到 macos-26 机器被取消)
+# build-trigger: 2026-12-14 19:41 (第3次：前两次 macos-26 排队被取消)
 
 on:
   schedule:
