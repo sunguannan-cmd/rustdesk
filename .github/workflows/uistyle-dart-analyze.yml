@@ -61,13 +61,25 @@ jobs:
         # 分析显示 success，macOS 打包却在 kernel_snapshot 阶段失败。
         # 现在直接分析整个目录，任何新文件都自动进检查范围。
         # 账号接线后 main.dart / uistyle_server.dart 也在库根目录，单独列出。
+        # uistyle: 原来结尾是 `|| true`，于是 dart analyze 退出码 1（有 error）
+        # 也被吞掉，job 显示 success。2026-12-14 就因为这样，删 import 删出的
+        # 26 个 Undefined name 被当成了绿色通过。现在输出仍然完整打印，
+        # 但只要出现 error 就让 job 失败，和真实打包口径一致。
         run: |
           mkdir -p out
+          set +e
           dart analyze flutter/lib/desktop flutter/lib/common.dart flutter/lib/common \
             flutter/lib/main.dart flutter/lib/uistyle_server.dart \
-            > out/analyze.txt 2>&1 || true
+            > out/analyze.txt 2>&1
+          CODE=$?
           echo "----- analyze output -----"
           cat out/analyze.txt
+          ERR=$(grep -cE '\berror\b +-' out/analyze.txt)
+          echo "----- summary: dart_exit=$CODE errors=$ERR -----"
+          if [ "$ERR" -gt 0 ]; then
+            echo "::error::$ERR 个 error，打包会在 kernel_snapshot 阶段失败"
+            exit 1
+          fi
 
       - name: Upload analyze output
         if: always()
