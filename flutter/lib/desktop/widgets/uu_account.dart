@@ -1,8 +1,12 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
-import 'package:flutter_hbb/desktop/widgets/account_store.dart';
+import 'package:flutter_hbb/common.dart';
+import 'package:flutter_hbb/common/hbbs/hbbs.dart';
 import 'package:flutter_hbb/desktop/widgets/uu_kit.dart';
+import 'package:flutter_hbb/uistyle_server.dart';
 
 /// 登录 / 账号面板。
 ///
@@ -11,6 +15,10 @@ import 'package:flutter_hbb/desktop/widgets/uu_kit.dart';
 ///   全宽按钮（未填完时是浅灰禁用态）→ 协议勾选行 → 底部居中版权说明。
 /// 内容换成内部账号密码：UU 那栏是手机号 + 短信验证码，这里换成账号 + 密码，
 /// 输入框的下划线、聚焦蓝线、右侧蓝色操作文字全部沿用同一套。
+///
+/// 账号不再存在本机，全部走自建服务端（见 uistyle_server.dart）：
+///   登录 -> POST /api/login 拿 access_token -> 落盘 -> 拉地址簿。
+/// 账号的增删改（加人、停用、重置密码）在服务端管理后台完成，客户端不做。
 class UUAccountDialog extends StatefulWidget {
   const UUAccountDialog({Key? key}) : super(key: key);
 
@@ -26,21 +34,11 @@ class _UUAccountDialogState extends State<UUAccountDialog> {
   bool _busy = false;
 
   @override
-  void initState() {
-    super.initState();
-    if (!accountStore.loaded.value) {
-      accountStore.load().then((_) => setState(() {}));
-    }
-  }
-
-  @override
   void dispose() {
     _nameCtrl.dispose();
     _pwdCtrl.dispose();
     super.dispose();
   }
-
-  bool get _isFirstRun => accountStore.members.isEmpty;
 
   Future<void> _submit() async {
     if (_busy) return;
@@ -48,25 +46,75 @@ class _UUAccountDialogState extends State<UUAccountDialog> {
       setState(() => _error = '请先勾选同意使用条款');
       return;
     }
+    final name = _nameCtrl.text.trim();
+    final pwd = _pwdCtrl.text;
+    if (name.isEmpty) {
+      setState(() => _error = '请填写账号');
+      return;
+    }
+    if (pwd.isEmpty) {
+      setState(() => _error = '请填写密码');
+      return;
+    }
     setState(() {
       _busy = true;
       _error = null;
     });
-    final err = _isFirstRun
-        ? await accountStore.createAdmin(_nameCtrl.text, _pwdCtrl.text)
-        : await accountStore.login(_nameCtrl.text, _pwdCtrl.text);
-    if (!mounted) return;
-    setState(() => _busy = false);
-    if (err != null) {
-      setState(() => _error = err);
-      return;
+    try {
+      final resp = await gFFI.userModel.login(LoginRequest(
+        username: name,
+        password: pwd,
+        // 带上本机的 id / uuid，服务端才会把「这台机器」记到账号名下。
+        id: await bind.mainGetMyId(),
+        uuid: await bind.mainGetUuid(),
+        autoLogin: true,
+        type: HttpType.kAuthReqTypeAccount,
+      ));
+      if (resp.type == HttpType.kAuthResTypeToken && resp.access_token != null) {
+        await bind.mainSetLocalOption(
+            key: 'access_token', value: resp.access_token!);
+        await bind.mainSetLocalOption(
+            key: 'user_info', value: jsonEncode(resp.user ?? {}));
+        // 同步用户名 / 是否管理员 / 地址簿设备列表
+        await gFFI.userModel.refreshCurrentUser();
+        if (!mounted) return;
+        setState(() {
+          _busy = false;
+          _pwdCtrl.clear();
+        });
+        return;
+      }
+      setState(() {
+        _busy = false;
+        _error = resp.type == HttpType.kAuthResTypeEmailCheck
+            ? '这个账号开了邮箱验证，请在服务端后台关掉后再登录'
+            : '服务端没有返回登录凭据';
+      });
+    } on RequestException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = e.cause.trim().isEmpty
+            ? '登录失败（HTTP ${e.statusCode}）'
+            : e.cause.trim();
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = '连不上账号服务 $kUUApiServerLabel';
+      });
+      debugPrint('uu login failed: $e');
     }
-    setState(() {});
+  }
+
+  Future<void> _logout() async {
+    await gFFI.userModel.logOut();
+    if (mounted) setState(() {});
   }
 
   @override
   Widget build(BuildContext context) {
-    final loggedIn = accountStore.current.value;
     return Dialog(
       insetPadding: const EdgeInsets.all(24),
       backgroundColor: Colors.transparent,
@@ -89,14 +137,17 @@ class _UUAccountDialogState extends State<UUAccountDialog> {
             _logoRow(),
             const SizedBox(height: 26),
             Flexible(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: 56),
-                child: loggedIn != null ? _accountCard(loggedIn) : _loginForm(),
-              ),
+              child: Obx(() {
+                final loggedIn = gFFI.userModel.isLogin;
+                return SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(horizontal: 56),
+                  child: loggedIn ? _accountCard() : _loginForm(),
+                );
+              }),
             ),
             const SizedBox(height: 18),
             Text(
-              '内部系统 · 仅供授权成员使用',
+              '内部系统 · 账号服务 $kUUApiServerLabel',
               style: TextStyle(fontSize: 11.5, color: UU.textMuted),
             ),
             const SizedBox(height: 16),
@@ -140,32 +191,32 @@ class _UUAccountDialogState extends State<UUAccountDialog> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Center(
+        const Center(
           child: Text(
-            _isFirstRun ? '创建管理员' : '账号登录',
-            style: const TextStyle(
+            '账号登录',
+            style: TextStyle(
                 fontSize: 17,
                 fontWeight: FontWeight.w600,
                 color: Color(0xFF1A1A1A)),
           ),
         ),
         const SizedBox(height: 6),
-        Center(
+        const Center(
           child: Text(
-            _isFirstRun ? '首次使用，先为这台机器建一个管理员账号' : '账号由管理员统一开通',
-            style: const TextStyle(fontSize: 12, color: UU.textMuted),
+            '账号由管理员在服务端统一开通',
+            style: TextStyle(fontSize: 12, color: UU.textMuted),
           ),
         ),
         const SizedBox(height: 26),
         _UnderlineField(
           controller: _nameCtrl,
-          hint: _isFirstRun ? '设置管理员姓名' : '账号 / 姓名',
+          hint: '账号',
           autofocus: true,
         ),
         const SizedBox(height: 18),
         _UnderlineField(
           controller: _pwdCtrl,
-          hint: _isFirstRun ? '设置密码（至少 6 位）' : '密码',
+          hint: '密码',
           obscure: true,
           onSubmitted: (_) => _submit(),
         ),
@@ -197,8 +248,14 @@ class _UUAccountDialogState extends State<UUAccountDialog> {
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
         ),
-        child: Text(_isFirstRun ? '创建并登录' : '登录',
-            style: const TextStyle(fontSize: 14.5)),
+        child: _busy
+            ? const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(
+                    strokeWidth: 2, color: Colors.white),
+              )
+            : const Text('登录', style: TextStyle(fontSize: 14.5)),
       ),
     );
   }
@@ -226,15 +283,15 @@ class _UUAccountDialogState extends State<UUAccountDialog> {
               TextSpan(
                 style: const TextStyle(
                     fontSize: 12, height: 1.5, color: UU.textMuted),
-                children: [
-                  const TextSpan(text: '我已阅读并同意 '),
+                children: const [
+                  TextSpan(text: '我已阅读并同意 '),
                   TextSpan(
                       text: '《内部使用约定》',
-                      style: TextStyle(color: const Color(0xFF2E6BF6))),
-                  const TextSpan(text: ' 与 '),
+                      style: TextStyle(color: Color(0xFF2E6BF6))),
+                  TextSpan(text: ' 与 '),
                   TextSpan(
                       text: '《数据安全说明》',
-                      style: TextStyle(color: const Color(0xFF2E6BF6))),
+                      style: TextStyle(color: Color(0xFF2E6BF6))),
                 ],
               ),
             ),
@@ -246,7 +303,9 @@ class _UUAccountDialogState extends State<UUAccountDialog> {
 
   // ---------------------------------------------------------------- 已登录态
 
-  Widget _accountCard(Member me) {
+  Widget _accountCard() {
+    final u = gFFI.userModel;
+    final name = u.displayNameOrUserName;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -266,7 +325,7 @@ class _UUAccountDialogState extends State<UUAccountDialog> {
                 decoration: const BoxDecoration(
                     shape: BoxShape.circle, color: Color(0xFF3D7DF6)),
                 child: Text(
-                  me.name.isNotEmpty ? me.name.substring(0, 1).toUpperCase() : 'U',
+                  name.isNotEmpty ? name.substring(0, 1).toUpperCase() : 'U',
                   style: const TextStyle(
                       fontSize: 16,
                       height: 1,
@@ -279,15 +338,19 @@ class _UUAccountDialogState extends State<UUAccountDialog> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(me.name,
+                    Text(name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w600,
                             color: Color(0xFF1A1A1A))),
                     const SizedBox(height: 3),
-                    Text(me.roleLabel,
-                        style: const TextStyle(
-                            fontSize: 12, color: UU.textMuted)),
+                    Text(
+                      u.isAdmin.value ? '管理员 · ${u.userName.value}' : u.userName.value,
+                      style:
+                          const TextStyle(fontSize: 12, color: UU.textMuted),
+                    ),
                   ],
                 ),
               ),
@@ -295,13 +358,10 @@ class _UUAccountDialogState extends State<UUAccountDialog> {
           ),
         ),
         const SizedBox(height: 14),
-        _memberSection(me),
+        _deviceSection(),
         const SizedBox(height: 16),
         OutlinedButton(
-          onPressed: () {
-            accountStore.logout();
-            setState(() {});
-          },
+          onPressed: _logout,
           style: OutlinedButton.styleFrom(
             foregroundColor: UU.textSecondary,
             side: const BorderSide(color: UU.cardBorder),
@@ -315,217 +375,91 @@ class _UUAccountDialogState extends State<UUAccountDialog> {
     );
   }
 
-  /// 成员管理：照 UU「设备管理」的行形态 —— 名称 + 状态标签 + 右侧操作。
-  Widget _memberSection(Member me) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            const Text('成员',
-                style: TextStyle(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w600,
-                    color: Color(0xFF1A1A1A))),
-            const SizedBox(width: 6),
-            Text('${accountStore.members.length}',
-                style: const TextStyle(fontSize: 14.5, color: UU.textMuted)),
-            const Spacer(),
-            if (me.isAdmin)
-              TextButton(
-                onPressed: () => _addMemberDialog(),
-                style: TextButton.styleFrom(
-                    foregroundColor: const Color(0xFF2E6BF6),
-                    padding: EdgeInsets.zero,
-                    minimumSize: const Size(0, 28)),
-                child: const Text('添加成员', style: TextStyle(fontSize: 13)),
-              ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        Obx(() => Column(
-              children: accountStore.members
-                  .map((m) => Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: _memberRow(m, me),
-                      ))
-                  .toList(),
-            )),
-      ],
-    );
-  }
-
-  Widget _memberRow(Member m, Member me) {
-    final isMe = m.id == me.id;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: UU.cardBorder),
-      ),
-      child: Row(
+  /// 这个账号名下的设备 —— 数据来自服务端地址簿，换台机器登录同一账号能看到同一份。
+  /// 只读：加设备靠「在这台机器上登录」，删设备去服务端后台。
+  Widget _deviceSection() {
+    return Obx(() {
+      final peers = gFFI.abModel.currentAbPeers;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Icon(Icons.person_outline,
-              size: 18, color: UU.textSecondary),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Row(
-              children: [
-                Flexible(
-                  child: Text(m.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                          fontSize: 13.5, color: Color(0xFF333333))),
-                ),
-                if (isMe) ...[
-                  const SizedBox(width: 6),
-                  const UUTag('当前'),
-                ],
-                if (m.disabled) ...[
-                  const SizedBox(width: 6),
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFE5484D).withOpacity(0.10),
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: const Text('已停用',
-                        style: TextStyle(
-                            fontSize: 11,
-                            height: 1.4,
-                            color: Color(0xFFE5484D))),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          if (!isMe && me.isAdmin)
-            PopupMenuButton<String>(
-              icon: Icon(Icons.more_horiz,
-                  size: 18, color: UU.textMuted),
-              padding: EdgeInsets.zero,
-              onSelected: (v) async {
-                if (v == 'toggle') {
-                  await accountStore.setDisabled(m, !m.disabled);
-                  setState(() {});
-                } else if (v == 'reset') {
-                  _resetPasswordDialog(m);
-                }
-              },
-              itemBuilder: (_) => [
-                PopupMenuItem(
-                    value: 'toggle',
-                    child: Text(m.disabled ? '恢复使用' : '停用')),
-                const PopupMenuItem(value: 'reset', child: Text('重置密码')),
-              ],
-            ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _addMemberDialog() async {
-    final nameCtrl = TextEditingController();
-    final pwdCtrl = TextEditingController();
-    final err = await showDialog<String?>(
-      context: context,
-      builder: (ctx) => Dialog(
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+          Row(
             children: [
-              const Text('添加成员',
+              const Text('我的设备',
                   style: TextStyle(
-                      fontSize: 16, fontWeight: FontWeight.w600)),
-              const SizedBox(height: 16),
-              TextField(
-                controller: nameCtrl,
-                decoration: const InputDecoration(labelText: '姓名 / 工号'),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: pwdCtrl,
-                obscureText: true,
-                decoration: const InputDecoration(labelText: '初始密码'),
-              ),
-              const SizedBox(height: 18),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(ctx),
-                    child: const Text('取消'),
-                  ),
-                  const SizedBox(width: 8),
-                  ElevatedButton(
-                    onPressed: () =>
-                        Navigator.pop(ctx, '${nameCtrl.text}|${pwdCtrl.text}'),
-                    child: const Text('添加'),
-                  ),
-                ],
-              ),
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF1A1A1A))),
+              const SizedBox(width: 6),
+              Text('${peers.length}',
+                  style: const TextStyle(fontSize: 14.5, color: UU.textMuted)),
             ],
           ),
-        ),
-      ),
-    );
-    if (err == null) return;
-    final parts = err.split('|');
-    final e = await accountStore.addMember(parts[0], parts[1]);
-    if (e != null && mounted) {
-      setState(() => _error = e);
-    }
-    if (mounted) setState(() {});
-  }
-
-  Future<void> _resetPasswordDialog(Member m) async {
-    final pwdCtrl = TextEditingController();
-    final pwd = await showDialog<String?>(
-      context: context,
-      builder: (ctx) => Dialog(
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text('重置 ${m.name} 的密码',
-                  style: const TextStyle(
-                      fontSize: 16, fontWeight: FontWeight.w600)),
-              const SizedBox(height: 16),
-              TextField(
-                controller: pwdCtrl,
-                obscureText: true,
-                decoration: const InputDecoration(labelText: '新密码'),
+          const SizedBox(height: 8),
+          if (peers.isEmpty)
+            Container(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: UU.cardBorder),
               ),
-              const SizedBox(height: 18),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(ctx),
-                    child: const Text('取消'),
+              child: const Text('这个账号还没有登记设备，在这台机器上登录后会自动出现',
+                  style: TextStyle(fontSize: 12.5, color: UU.textMuted)),
+            )
+          else
+            ...peers.map((p) => Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: UU.cardBorder),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(Icons.desktop_windows_outlined,
+                            size: 18, color: UU.textSecondary),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                    p.alias.isNotEmpty
+                                        ? p.alias
+                                        : (p.hostname.isNotEmpty
+                                            ? p.hostname
+                                            : p.id),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                        fontSize: 13.5,
+                                        color: Color(0xFF333333))),
+                              ),
+                              const SizedBox(width: 6),
+                              if (p.online)
+                                const UUTag('在线')
+                              else
+                                const Text('离线',
+                                    style: TextStyle(
+                                        fontSize: 11, color: UU.textMuted)),
+                            ],
+                          ),
+                        ),
+                        Text(p.id,
+                            style: const TextStyle(
+                                fontSize: 11, color: UU.textMuted)),
+                      ],
+                    ),
                   ),
-                  const SizedBox(width: 8),
-                  ElevatedButton(
-                    onPressed: () => Navigator.pop(ctx, pwdCtrl.text),
-                    child: const Text('确定'),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-    if (pwd == null || pwd.isEmpty) return;
-    await accountStore.resetPassword(m, pwd);
-    if (mounted) setState(() {});
+                )),
+        ],
+      );
+    });
   }
 }
 
