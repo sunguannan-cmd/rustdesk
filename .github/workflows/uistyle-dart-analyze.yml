@@ -3,6 +3,7 @@ name: UIStyle Dart Analyze
 # uistyle: 完整类型检查（不是只解析语法）。macOS 完整构建要 45 分钟，
 # 而 Dart 分析在 ubuntu 上 5 分钟就能出结果，且分析输出落成产物 ——
 # 即使 Actions 日志页取不到，也能下载产物看到确切报错。
+# run-mark: 2026-12-14 13:30 (fork Actions 重新启用后首跑，整目录分析)
 on:
   workflow_dispatch:
   push:
