@@ -3,7 +3,7 @@ name: UIStyle Dart Analyze
 # uistyle: 完整类型检查（不是只解析语法）。macOS 完整构建要 45 分钟，
 # 而 Dart 分析在 ubuntu 上 5 分钟就能出结果，且分析输出落成产物 ——
 # 即使 Actions 日志页取不到，也能下载产物看到确切报错。
-# run-mark: 2026-12-14 13:30 (fork Actions 重新启用后首跑，整目录分析)
+# run-mark: 2026-12-14 17:00 (账号接线：main.dart / uistyle_server.dart 纳入分析)
 on:
   workflow_dispatch:
   push:
@@ -15,6 +15,8 @@ on:
       - "flutter/lib/desktop/**"
       - "flutter/lib/common.dart"
       - "flutter/lib/common/widgets/**"
+      - "flutter/lib/main.dart"
+      - "flutter/lib/uistyle_server.dart"
       - "flutter/pubspec.yaml"
 
 permissions:
@@ -58,9 +60,11 @@ jobs:
         # 于是它第 73 行的类型错误（Uint8List ← List<int>）被漏过去，
         # 分析显示 success，macOS 打包却在 kernel_snapshot 阶段失败。
         # 现在直接分析整个目录，任何新文件都自动进检查范围。
+        # 账号接线后 main.dart / uistyle_server.dart 也在库根目录，单独列出。
         run: |
           mkdir -p out
           dart analyze flutter/lib/desktop flutter/lib/common.dart flutter/lib/common \
+            flutter/lib/main.dart flutter/lib/uistyle_server.dart \
             > out/analyze.txt 2>&1 || true
           echo "----- analyze output -----"
           cat out/analyze.txt
