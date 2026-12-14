@@ -47,8 +47,11 @@ Future<void> ensureUUDefaults() async {
     await bind.mainSetOption(key: 'key', value: kUUServerKey);
   }
   // 中继已撤：清掉早期版本写入的默认中继地址，让客户端不去连一个关闭的端口。
+  // 注意旧版本实际写进配置的是带端口的 `62.234.50.173:21117`，
+  // 只写主机名的写法也见过 —— 两种都要认，否则清不掉（2026-12-14 实测踩到）。
   final relay = bind.mainGetOptionSync(key: 'relay-server').trim();
-  if (relay == _kLegacyRelayServer) {
+  if (relay.isNotEmpty &&
+      relay.split(':').first.trim() == _kLegacyRelayServer) {
     await bind.mainSetOption(key: 'relay-server', value: '');
   }
 }
