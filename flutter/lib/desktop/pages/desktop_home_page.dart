@@ -26,7 +26,6 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:window_size/window_size.dart' as window_size;
 import '../widgets/button.dart';
-import '../widgets/account_store.dart';
 import '../widgets/uu_account.dart';
 import '../widgets/uu_kit.dart';
 
@@ -63,6 +62,9 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   Timer? _updateTimer;
   bool isCardClosed = false;
 
+  /// uistyle: 左栏「我的设备」的数据来源切换钩子（见 [_leftPeers]）。
+  Worker? _accountWorker;
+
   final RxBool _block = false.obs;
 
   final GlobalKey _childKey = GlobalKey();
@@ -93,6 +95,16 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   Widget _buildBlock({required Widget child}) {
     return buildRemoteBlock(
         block: _block, mask: true, use: canBeBlocked, child: child);
+  }
+
+  /// 左栏列哪份设备清单。
+  ///
+  /// 登录后以服务端地址簿为准 —— 同一账号在别的机器上登录过的设备都会出现，
+  /// 这才是「多机」的来源；没登录 / 地址簿还没拉回来时退回本机最近连接。
+  List<Peer> _leftPeers(Peers model) {
+    final ab = gFFI.abModel.currentAbPeers;
+    if (gFFI.userModel.isLogin && ab.isNotEmpty) return ab.toList();
+    return model.peers;
   }
 
   Widget buildLeftPane(BuildContext context) {
@@ -210,10 +222,11 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       value: deviceList,
       child: Consumer<Peers>(
         builder: (context, model, _) {
-          final onlineCount = model.peers.where((p) => p.online).length;
-          if (!_autoSelectedOnce && model.peers.isNotEmpty) {
+          final peers = _leftPeers(model);
+          final onlineCount = peers.where((p) => p.online).length;
+          if (!_autoSelectedOnce && peers.isNotEmpty) {
             _autoSelectedOnce = true;
-            final first = model.peers.first;
+            final first = peers.first;
             WidgetsBinding.instance.addPostFrameCallback((_) {
               if (stateGlobal.selectedPeer.value == null) {
                 stateGlobal.selectedPeer.value = first;
@@ -249,7 +262,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                           icon: Icon(Icons.grid_view_rounded,
                               size: 16, color: UU.fg3(context)),
                           onSelected: (mode) =>
-                              openMultiSessions(model.peers, mode),
+                              openMultiSessions(peers, mode),
                           itemBuilder: (_) => const [
                             PopupMenuItem(
                               value: kMultiSessionModeRotate,
@@ -270,7 +283,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         if (_devicesGroupOpen) ...[
-                          ...model.peers.map(deviceItem).toList(),
+                          ...peers.map(deviceItem).toList(),
                           // 「全部设备」贴在设备组末尾 —— UU 也是把入口放在组内。
                           // 点它进「全部设备」列表态：既清掉选中设备（否则右栏
                           // 还是详情），也把 showAllDevices 置为真。
@@ -907,22 +920,23 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     // 启动时触发这次加载，导致列表永远是空的（显示「暂无最近设备」）。
     // 这里在首页初始化时主动拉一次；连上设备后 Rust 侧会自己再推一次。
     bind.mainLoadRecentPeers();
-    // uistyle: 首次使用（这台机器还没有任何成员）时自动拉起建管理员。
-    // 照 UU 的形态：不做强制登录门，只是把「第一次打开要先建个管理员」这一步
-    // 主动呈现出来；建完之后就再也不弹，之后登录走右上角头像。
+    // uistyle: 地址簿（服务端设备清单）每次拉到新数据都会从 Rust 侧推一次
+    // LoadEvent.addressBook，abModel.peersModel 收到后 notifyListeners；
+    // 这里跟着重建一次左栏，让「登录后看到全账号设备」立刻生效。
+    gFFI.abModel.peersModel.addListener(_onAbChanged);
+    // 登录 / 退出也要重算左栏数据源。
+    _accountWorker = ever(gFFI.userModel.userName, (_) => setState(() {}));
+    // uistyle: 没登录时把登录卡片弹出来。账号在服务端，第一次打开这台机器
+    // 一定处于未登录状态，弹一次引导登录；登录过就再也不会自己弹。
+    // 注意 barrierDismissible 留 true —— 服务端连不上时用户还能先关掉用别处。
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted || bind.isOutgoingOnly()) return;
-      if (!accountStore.loaded.value) {
-        await accountStore.load();
-      }
-      if (!mounted) return;
-      if (accountStore.members.isEmpty) {
-        showDialog(
-          context: context,
-          barrierDismissible: false,
-          builder: (_) => const UUAccountDialog(),
-        );
-      }
+      if (gFFI.userModel.isLogin) return;
+      showDialog(
+        context: context,
+        barrierDismissible: true,
+        builder: (_) => const UUAccountDialog(),
+      );
     });
     _updateTimer = periodic_immediate(const Duration(seconds: 1), () async {
       await gFFI.serverModel.fetchID();
@@ -1095,11 +1109,17 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     }
   }
 
+  void _onAbChanged() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void dispose() {
     _uniLinksSubscription?.cancel();
     Get.delete<RxBool>(tag: 'stop-service');
     _updateTimer?.cancel();
+    gFFI.abModel.peersModel.removeListener(_onAbChanged);
+    _accountWorker?.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -1820,9 +1840,8 @@ class _UUWindowActions extends StatelessWidget {
   /// 用 Obx 订阅 —— 登录/退出后头像要立刻跟着变，否则得等下次重建。
   Widget _accountEntry(BuildContext context) {
     return Obx(() {
-      final me = accountStore.current.value;
-      final loggedIn = me != null;
-      final name = me?.name ?? '';
+      final loggedIn = gFFI.userModel.isLogin;
+      final name = gFFI.userModel.displayNameOrUserName;
       return Tooltip(
       message: loggedIn ? name : '登录',
       waitDuration: const Duration(milliseconds: 400),
@@ -1882,18 +1901,18 @@ class _UUWindowActions extends StatelessWidget {
         } else if (v == 'account') {
           _showAccountSheet(context);
         } else if (v == 'logout') {
-          accountStore.logout();
+          gFFI.userModel.logOut();
           showToast('已退出登录');
         }
       },
       itemBuilder: (_) => [
         PopupMenuItem(
           value: 'account',
-          child: Text(accountStore.current.value == null ? '登录账号' : '账号信息'),
+          child: Text(gFFI.userModel.isLogin ? '账号信息' : '登录账号'),
         ),
         const PopupMenuItem(value: 'settings', child: Text('设置')),
         const PopupMenuItem(value: 'about', child: Text('关于')),
-        if (accountStore.current.value != null)
+        if (gFFI.userModel.isLogin)
           const PopupMenuItem(value: 'logout', child: Text('退出登录')),
       ],
     );
