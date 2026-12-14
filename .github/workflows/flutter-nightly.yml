@@ -1,5 +1,5 @@
 name: Flutter Nightly Build
-# build-trigger: 2026-12-15 02:02 (TV Step 1 清单+banner；同时打开安卓作业出 APK)
+# build-trigger: 2026-12-15 02:13 (macos-26 -> macos-15 降级试跑；带 TV Step 1 与安卓作业)
 
 on:
   schedule:
