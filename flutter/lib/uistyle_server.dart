@@ -56,6 +56,18 @@ Future<void> ensureUUDefaults() async {
   }
 }
 
+/// 界面语言固定为简体中文（用户 2026-12-14 拍板：设置里不再给语言选项）。
+///
+/// 写的是 RustDesk 的本地配置项 `lang`：Rust 侧 `translate_locale` 每次翻译都会
+/// 读它，所以写一次就全场生效 —— 系统语言是英文也不会被切成英文。
+/// Flutter 自带控件的语言另在 main.dart 的 `locale` 里钉住。
+Future<void> ensureUULanguage() async {
+  const lang = 'zh-CN';
+  if (bind.mainGetLocalOption(key: 'lang') == lang) return;
+  await bind.mainSetLocalOption(key: 'lang', value: lang);
+  if (!isWeb) bind.mainChangeLanguage(lang: lang);
+}
+
 /// 当前**生效**的配置（优先本地配置，不是上面的出厂默认值）。
 /// 用户在设置里改过、或导入过新配置，这里读到的就是新的。
 Future<ServerConfig> uuCurrentConfig() async => ServerConfig(

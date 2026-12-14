@@ -124,6 +124,13 @@ Future<void> initEnv(String appType) async {
   // uistyle: 内置服务端地址（ID / 中继 / 账号中心）。必须在任何登录或地址簿
   // 同步之前写进配置，否则首启会因为 api-server 为空直接登录失败。
   await ensureUUDefaults();
+  // uistyle: 语言固定简体中文，设置里不再提供切换入口。
+  await ensureUULanguage();
+  // uistyle: 只做明亮主题 —— 把旧版本可能留在配置里的 dark/system 改回 light。
+  // 这里只改配置，不碰 Get 的主题状态（此刻 runApp 还没跑）。
+  if (bind.mainGetLocalOption(key: kCommConfKeyTheme) != 'light') {
+    await bind.mainSetLocalOption(key: kCommConfKeyTheme, value: 'light');
+  }
   // global FFI, use this **ONLY** for global configuration
   // for convenience, use global FFI on mobile platform
   // focus on multi-ffi on desktop first
@@ -365,6 +372,9 @@ void _runApp(
       navigatorKey: globalKey,
       debugShowCheckedModeBanner: false,
       title: title,
+      // uistyle: 固定简体中文 —— Flutter 自带控件（文本选择菜单、日期选择器、
+      // 对话框默认按钮）也走系统语言，这里一并对齐，避免中文界面里夹英文。
+      locale: const Locale('zh', 'CN'),
       theme: MyTheme.lightTheme,
       darkTheme: MyTheme.darkTheme,
       themeMode: themeMode,
@@ -431,26 +441,8 @@ class _AppState extends State<App> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.window.onPlatformBrightnessChanged = () {
-      final userPreference = MyTheme.getThemeModePreference();
-      if (userPreference != ThemeMode.system) return;
-      WidgetsBinding.instance.handlePlatformBrightnessChanged();
-      final systemIsDark =
-          WidgetsBinding.instance.platformDispatcher.platformBrightness ==
-              Brightness.dark;
-      final ThemeMode to;
-      if (systemIsDark) {
-        to = ThemeMode.dark;
-      } else {
-        to = ThemeMode.light;
-      }
-      Get.changeThemeMode(to);
-      // Synchronize the window theme of the system.
-      updateSystemWindowTheme();
-      if (desktopType == DesktopType.main) {
-        bind.mainChangeTheme(dark: to.toShortString());
-      }
-    };
+    // uistyle: 只做明亮主题，不再跟随系统深浅色切换。
+    // （原来这里监听 system 亮度变化并切 dark/light，主题选项撤掉后无意义。）
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) => _updateOrientation());
   }
@@ -502,6 +494,8 @@ class _AppState extends State<App> with WidgetsBindingObserver {
           title: isWeb
               ? '${bind.mainGetAppNameSync()} Web Client V2 (Preview)'
               : bind.mainGetAppNameSync(),
+          // uistyle: 固定简体中文，理由同 _runApp。
+          locale: const Locale('zh', 'CN'),
           theme: MyTheme.lightTheme,
           darkTheme: MyTheme.darkTheme,
           themeMode: MyTheme.currentThemeMode(),
@@ -559,12 +553,7 @@ Widget _keepScaleBuilder(BuildContext context, Widget? child) {
 
 _registerEventHandler() {
   if (isDesktop && desktopType != DesktopType.main) {
-    platformFFI.registerEventHandler('theme', 'theme', (evt) async {
-      String? dark = evt['dark'];
-      if (dark != null) {
-        await MyTheme.changeDarkMode(MyTheme.themeModeFromString(dark));
-      }
-    });
+    // uistyle: 「theme」事件不再监听 —— 只做明亮主题，副窗口不需要跟着切暗色。
     platformFFI.registerEventHandler('language', 'language', (_) async {
       reloadAllWindows();
     });

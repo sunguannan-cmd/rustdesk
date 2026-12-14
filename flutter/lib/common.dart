@@ -576,38 +576,29 @@ class MyTheme {
     ],
   );
 
+  // uistyle 2026-12-14：只做明亮主题。
+  // 用户拍板：设置里不放主题选项，界面恒为明亮。下面两个函数直接返回 light，
+  // 配置里残留的 dark / system（含旧版本写进去的）一律不再生效。
   static ThemeMode getThemeModePreference() {
-    return themeModeFromString(bind.mainGetLocalOption(key: kCommConfKeyTheme));
+    return ThemeMode.light;
   }
 
   static Future<void> changeDarkMode(ThemeMode mode) async {
-    Get.changeThemeMode(mode);
+    // 入参保留只为不改调用点；无论传什么都只应用明亮主题。
+    Get.changeThemeMode(ThemeMode.light);
     if (desktopType == DesktopType.main || isAndroid || isIOS || isWeb) {
-      if (mode == ThemeMode.system) {
-        await bind.mainSetLocalOption(
-            key: kCommConfKeyTheme, value: defaultOptionTheme);
-      } else {
-        await bind.mainSetLocalOption(
-            key: kCommConfKeyTheme, value: mode.toShortString());
+      await bind.mainSetLocalOption(
+          key: kCommConfKeyTheme, value: ThemeMode.light.toShortString());
+      if (!isWeb) {
+        await bind.mainChangeTheme(dark: ThemeMode.light.toShortString());
       }
-      if (!isWeb) await bind.mainChangeTheme(dark: mode.toShortString());
       // Synchronize the window theme of the system.
       updateSystemWindowTheme();
     }
   }
 
   static ThemeMode currentThemeMode() {
-    final preference = getThemeModePreference();
-    if (preference == ThemeMode.system) {
-      if (WidgetsBinding.instance.platformDispatcher.platformBrightness ==
-          Brightness.light) {
-        return ThemeMode.light;
-      } else {
-        return ThemeMode.dark;
-      }
-    } else {
-      return preference;
-    }
+    return ThemeMode.light;
   }
 
   static ColorThemeExtension color(BuildContext context) {
@@ -616,17 +607,6 @@ class MyTheme {
 
   static TabbarTheme tabbar(BuildContext context) {
     return Theme.of(context).extension<TabbarTheme>()!;
-  }
-
-  static ThemeMode themeModeFromString(String v) {
-    switch (v) {
-      case "light":
-        return ThemeMode.light;
-      case "dark":
-        return ThemeMode.dark;
-      default:
-        return ThemeMode.system;
-    }
   }
 }
 
