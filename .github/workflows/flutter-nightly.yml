@@ -1,5 +1,5 @@
 name: Flutter Nightly Build
-# build-trigger: 2026-12-15 00:12 (设置页瘦身 + 主题语言撤除 + 悬停底色修复后出包)
+# build-trigger: 2026-12-15 02:02 (TV Step 1 清单+banner；同时打开安卓作业出 APK)
 
 on:
   schedule:
