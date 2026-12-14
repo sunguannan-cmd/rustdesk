@@ -3,9 +3,12 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
-import 'package:flutter_hbb/common.dart';
+// common.dart 里有一个自己的 Dialog<T>，会和 material 的 Dialog 撞名，
+// 这个文件要画 material 的 Dialog，所以把那个藏起来。
+import 'package:flutter_hbb/common.dart' hide Dialog;
 import 'package:flutter_hbb/common/hbbs/hbbs.dart';
 import 'package:flutter_hbb/desktop/widgets/uu_kit.dart';
+import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_hbb/uistyle_server.dart';
 
 /// 登录 / 账号面板。
@@ -75,8 +78,9 @@ class _UUAccountDialogState extends State<UUAccountDialog> {
             key: 'access_token', value: resp.access_token!);
         await bind.mainSetLocalOption(
             key: 'user_info', value: jsonEncode(resp.user ?? {}));
-        // 同步用户名 / 是否管理员 / 地址簿设备列表
-        await gFFI.userModel.refreshCurrentUser();
+        // 用户名 / 管理员标记在 login() 里已经解析并落盘了；这里再让上层把
+        // currentUser 与地址簿拉一遍（refreshCurrentUser 返回 void，不能 await）。
+        gFFI.userModel.refreshCurrentUser();
         if (!mounted) return;
         setState(() {
           _busy = false;
