@@ -36,7 +36,7 @@ const double _kRadioLeftMargin = 10;
 const double _kListViewBottomMargin = 15;
 // uistyle: 设置页原来用 20/15 两档字号 + 蓝色大标题，比界面其余部分粗一号，
 // 进来会明显觉得是另一套 UI。统一压到 15/13.5，和右栏仪表盘、左栏列表同档。
-const double _kTitleFontSize = 15;
+const double _kTitleFontSize = 14.5;
 const double _kContentFontSize = 13.5;
 const Color _accentColor = MyTheme.accent;
 
@@ -642,7 +642,8 @@ class _GeneralState extends State<_General> {
           Row(
             children: [
               Text(
-                  '${translate(bind.isIncomingOnly() ? "Directory" : "Incoming")}:'),
+                  '${translate(bind.isIncomingOnly() ? "Directory" : "Incoming")}:',
+                  style: const TextStyle(fontSize: _kContentFontSize)),
               Expanded(
                 child: GestureDetector(
                     onTap: root_dir_exists
@@ -651,10 +652,11 @@ class _GeneralState extends State<_General> {
                     child: Text(
                       root_dir,
                       softWrap: true,
-                      style: root_dir_exists
-                          ? const TextStyle(
-                              decoration: TextDecoration.underline)
-                          : null,
+                      style: TextStyle(
+                          fontSize: _kContentFontSize,
+                          decoration: root_dir_exists
+                              ? TextDecoration.underline
+                              : null),
                     )).marginOnly(left: 10),
               ),
             ],
@@ -663,7 +665,8 @@ class _GeneralState extends State<_General> {
           Row(
             children: [
               Text(
-                  '${translate((showRootDir && !bind.isOutgoingOnly()) ? "Outgoing" : "Directory")}:'),
+                  '${translate((showRootDir && !bind.isOutgoingOnly()) ? "Outgoing" : "Directory")}:',
+                  style: const TextStyle(fontSize: _kContentFontSize)),
               Expanded(
                 child: GestureDetector(
                     onTap: user_dir_exists
@@ -672,10 +675,11 @@ class _GeneralState extends State<_General> {
                     child: Text(
                       user_dir,
                       softWrap: true,
-                      style: user_dir_exists
-                          ? const TextStyle(
-                              decoration: TextDecoration.underline)
-                          : null,
+                      style: TextStyle(
+                          fontSize: _kContentFontSize,
+                          decoration: user_dir_exists
+                              ? TextDecoration.underline
+                              : null),
                     )).marginOnly(left: 10),
               ),
               ElevatedButton(
@@ -698,6 +702,10 @@ class _GeneralState extends State<_General> {
                                 setState(() {});
                               }
                             },
+                      style: ElevatedButton.styleFrom(
+                          textStyle: const TextStyle(
+                              fontSize: _kContentFontSize,
+                              fontWeight: FontWeight.w500)),
                       child: Text(translate('Change')))
                   .marginOnly(left: 5),
             ],
@@ -1104,6 +1112,10 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
                                   value: controller.text);
                             }
                           : null,
+                      style: ElevatedButton.styleFrom(
+                          textStyle: const TextStyle(
+                              fontSize: _kContentFontSize,
+                              fontWeight: FontWeight.w500)),
                       child: Text(
                         translate('Apply'),
                       ),
@@ -1204,7 +1216,9 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
                 Expanded(
                     child: Text(
                   translate('Use ID whitelisting'),
-                  style: TextStyle(color: disabledTextColor(context, enabled)),
+                  style: TextStyle(
+          fontSize: _kContentFontSize,
+          color: disabledTextColor(context, enabled)),
                 ))
               ],
             )),
@@ -1305,6 +1319,10 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
                                     value: controller.text);
                               }
                             : null,
+                    style: ElevatedButton.styleFrom(
+                        textStyle: const TextStyle(
+                            fontSize: _kContentFontSize,
+                            fontWeight: FontWeight.w500)),
                     child: Text(
                       translate('Apply'),
                     ),
@@ -1339,7 +1357,9 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
               Expanded(
                   child: Text(
                 translate('Unlock with PIN'),
-                style: TextStyle(color: disabledTextColor(context, enabled)),
+                style: TextStyle(
+          fontSize: _kContentFontSize,
+          color: disabledTextColor(context, enabled)),
               ))
             ],
           )),
@@ -1650,7 +1670,8 @@ class _DisplayState extends State<_Display> {
                     onChanged: isOptFixed ? null : (_) => onChanged(!value))
                 .marginOnly(right: 5),
             Expanded(
-              child: Text(translate(label)),
+              child: Text(translate(label),
+                  style: const TextStyle(fontSize: _kContentFontSize)),
             )
           ],
         ).marginOnly(left: _kCheckBoxLeftMargin),
@@ -1966,13 +1987,17 @@ Widget _OptionCheckBox(
             Expanded(
                 child: Text(
               translate(label),
-              style: TextStyle(color: disabledTextColor(context, enabled)),
+              style: TextStyle(
+          fontSize: _kContentFontSize,
+          color: disabledTextColor(context, enabled)),
             ))
           else ...[
             Flexible(
               child: Text(
                 translate(label),
-                style: TextStyle(color: disabledTextColor(context, enabled)),
+                style: TextStyle(
+          fontSize: _kContentFontSize,
+          color: disabledTextColor(context, enabled)),
               ),
             ),
             trailing,
@@ -2201,7 +2226,10 @@ Widget _Button(String label, Function() onPressed,
     child: Text(
       translate(label),
     ).marginSymmetric(horizontal: 15),
-    style: style,
+    style: ElevatedButton.styleFrom(
+            textStyle: const TextStyle(
+                fontSize: _kContentFontSize, fontWeight: FontWeight.w500))
+        .merge(style),
   );
   StatefulWidget child;
   if (tip == null) {
@@ -2220,6 +2248,9 @@ Widget _SubButton(String label, Function() onPressed, [bool enabled = true]) {
     children: [
       ElevatedButton(
         onPressed: enabled ? onPressed : null,
+        style: ElevatedButton.styleFrom(
+            textStyle: const TextStyle(
+                fontSize: _kContentFontSize, fontWeight: FontWeight.w500)),
         child: Text(
           translate(label),
         ).marginSymmetric(horizontal: 15),
@@ -2235,7 +2266,9 @@ Widget _SubLabeledWidget(BuildContext context, String label, Widget child,
     children: [
       Text(
         '${translate(label)}: ',
-        style: TextStyle(color: disabledTextColor(context, enabled)),
+        style: TextStyle(
+          fontSize: _kContentFontSize,
+          color: disabledTextColor(context, enabled)),
       ),
       SizedBox(
         width: 10,
@@ -2259,6 +2292,10 @@ Widget _lock(
               width: _kCardFixedWidth,
               child: Card(
                 child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                      textStyle: const TextStyle(
+                          fontSize: _kContentFontSize,
+                          fontWeight: FontWeight.w500)),
                   child: SizedBox(
                       height: 25,
                       child: Row(
@@ -2268,7 +2305,10 @@ Widget _lock(
                               Icons.security_sharp,
                               size: 20,
                             ),
-                            Text(translate(label)).marginOnly(left: 5),
+                            Text(translate(label),
+                                    style: const TextStyle(
+                                        fontSize: _kContentFontSize))
+                                .marginOnly(left: 5),
                           ]).marginSymmetric(vertical: 2)),
                   onPressed: () async {
                     final unlockPin = bind.mainGetUnlockPin();
@@ -2335,6 +2375,9 @@ class _CountDownButtonState extends State<_CountDownButton> {
   @override
   Widget build(BuildContext context) {
     return ElevatedButton(
+      style: ElevatedButton.styleFrom(
+          textStyle: const TextStyle(
+              fontSize: _kContentFontSize, fontWeight: FontWeight.w500)),
       onPressed: _isButtonDisabled
           ? null
           : () {
@@ -2347,6 +2390,7 @@ class _CountDownButtonState extends State<_CountDownButton> {
             },
       child: Text(
         _isButtonDisabled ? '$_countdownSeconds s' : translate(widget.text),
+        style: const TextStyle(fontSize: _kContentFontSize),
       ),
     );
   }
@@ -2368,7 +2412,8 @@ class _ShortcutsConfigureRow extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: Text(translate('Configure shortcuts...')),
+            child: Text(translate('Configure shortcuts...'),
+                style: const TextStyle(fontSize: _kContentFontSize)),
           ),
           Icon(Icons.arrow_forward_ios,
                   size: 16, color: disabledTextColor(context, true))

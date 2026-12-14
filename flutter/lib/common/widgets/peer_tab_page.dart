@@ -161,7 +161,7 @@ class _PeerTabPageState extends State<PeerTabPage>
                   child: Text(
                     label,
                     style: TextStyle(
-                      fontSize: 13,
+                      fontSize: 12.5,
                       fontWeight: on ? FontWeight.w600 : FontWeight.w400,
                       color: on ? accent : muted,
                     ),
@@ -210,7 +210,13 @@ class _PeerTabPageState extends State<PeerTabPage>
           return ReorderableDragStartListener(
               key: ValueKey(t),
               index: counter,
-              child: Obx(() => Tooltip(
+              // uistyle 2026-12-15: Obx 内必须先无条件读一次 hover.value。
+              // 选中项走 selected ? selDeco : (hover.value ? ...) 会短路，
+              // Obx 一次 observable 都没读到 → GetX 抛 improper use，release 下
+              // 整个 tab 栏被替换成灰色 ErrorWidget（截图里那条灰块）。
+              child: Obx(() {
+                final hovered = hover.value;
+                return Tooltip(
                     preferBelow: false,
                     message: model.tabTooltip(t),
                     onTriggered: isMobile ? mobileShowTabVisibilityMenu : null,
@@ -218,9 +224,8 @@ class _PeerTabPageState extends State<PeerTabPage>
                       child: Container(
                         height: 26,
                         alignment: Alignment.center,
-                        decoration: selected
-                            ? selDeco
-                            : (hover.value ? hoverDeco : null),
+                        decoration:
+                            selected ? selDeco : (hovered ? hoverDeco : null),
                         child: Icon(model.tabIcon(t), size: 18, color: color)
                             .paddingSymmetric(horizontal: 6),
                       ).paddingSymmetric(horizontal: 2),
@@ -232,8 +237,8 @@ class _PeerTabPageState extends State<PeerTabPage>
                                   k: kOptionPeerTabIndex, v: t.toString());
                             },
                       onHover: (value) => hover.value = value,
-                    ),
-                  )));
+                    ));
+              }));
         }).toList());
   }
 
@@ -805,14 +810,14 @@ class _PeerSearchBarState extends State<PeerSearchBar> {
                             ?.withOpacity(0.5),
                         cursorHeight: 18,
                         cursorWidth: 1,
-                        style: const TextStyle(fontSize: 14),
+                        style: const TextStyle(fontSize: 13),
                         decoration: InputDecoration(
                           contentPadding:
                               const EdgeInsets.symmetric(vertical: 6),
                           hintText:
                               focused.value ? null : translate("Search ID"),
                           hintStyle: TextStyle(
-                              fontSize: 14, color: Theme.of(context).hintColor),
+                              fontSize: 13, color: Theme.of(context).hintColor),
                           border: InputBorder.none,
                           isDense: true,
                         ),

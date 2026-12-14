@@ -39,7 +39,7 @@ class _OnlineStatusWidgetState extends State<OnlineStatusWidget> {
   final _svcIsUsingPublicServer = true.obs;
   Timer? _updateTimer;
 
-  double get em => 14.0;
+  double get em => 12.5;
   double? get height => bind.isIncomingOnly() ? null : em * 3;
 
   void onUsePublicServerGuide() {
@@ -441,7 +441,7 @@ class _ConnectionPageState extends State<ConnectionPage>
                 Text('控制远程桌面',
                     style: TextStyle(
                         fontSize: 14.5,
-                        fontWeight: FontWeight.w500,
+                        fontWeight: FontWeight.w600,
                         color: UU.fg(context))),
                 const SizedBox(width: 4),
                 Tooltip(
@@ -519,7 +519,7 @@ class _ConnectionPageState extends State<ConnectionPage>
                           keyboardType: TextInputType.visiblePassword,
                           focusNode: fieldFocusNode,
                           style: TextStyle(
-                            fontSize: 15,
+                            fontSize: 13.5,
                             height: 1.3,
                             color: UU.fg(context),
                           ),
@@ -534,7 +534,7 @@ class _ConnectionPageState extends State<ConnectionPage>
                                   ? null
                                   : translate('Enter Remote ID'),
                               hintStyle: TextStyle(
-                                  fontSize: 15, color: UU.fg3(context)),
+                                  fontSize: 13.5, color: UU.fg3(context)),
                               contentPadding: const EdgeInsets.symmetric(
                                   horizontal: 12, vertical: 11),
                               border: OutlineInputBorder(
@@ -641,7 +641,8 @@ class _ConnectionPageState extends State<ConnectionPage>
                       elevation: 0,
                       padding: const EdgeInsets.symmetric(horizontal: 20),
                       minimumSize: const Size(0, 36),
-                      textStyle: const TextStyle(fontSize: 13.5),
+                      textStyle: const TextStyle(
+                          fontSize: 13.5, fontWeight: FontWeight.w500),
                       shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(8)),
                     ),
