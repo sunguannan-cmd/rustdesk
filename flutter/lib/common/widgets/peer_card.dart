@@ -44,12 +44,12 @@ class _PeerCard extends StatefulWidget {
   _PeerCardState createState() => _PeerCardState();
 }
 
-// uistyle: 卡片底色统一为主色蓝渐变。原先用 str2color 按 ID 哈希随机生成
-// （常出现橘/粉等跳色，与页面蓝色系不协调）。
+// uistyle: 卡片底色统一为淡蓝渐变 + 主色蓝图标/深色字（原先深蓝渐变太重，
+// 更早的 str2color 按 ID 哈希随机生成常出现橘/粉跳色）。
 const _kPeerCardGradient = LinearGradient(
   begin: Alignment.topLeft,
   end: Alignment.bottomRight,
-  colors: [Color(0xFF74A2F8), Color(0xFF4A82F2)],
+  colors: [Color(0xFFD3E3FE), Color(0xFFB4CFFC)],
 );
 const _kPeerCardAccent = Color(0xFF4A82F2);
 
@@ -328,8 +328,12 @@ class _PeerCardState extends State<_PeerCard>
                             children: [
                               Container(
                                 padding: const EdgeInsets.all(4),
-                                child:
-                                    getPlatformImage(peer.platform, size: 38),
+                                child: ColorFiltered(
+                                  colorFilter: const ColorFilter.mode(
+                                      Color(0xFF3E72E6), BlendMode.srcIn),
+                                  child:
+                                      getPlatformImage(peer.platform, size: 38),
+                                ),
                               ),
                               Row(
                                 children: [
@@ -340,7 +344,7 @@ class _PeerCardState extends State<_PeerCard>
                                       child: Text(
                                         name,
                                         style: const TextStyle(
-                                            color: Colors.white,
+                                            color: Color(0xFF16305A),
                                             fontSize: 12,
                                             fontWeight: FontWeight.w500),
                                         textAlign: TextAlign.center,
@@ -360,7 +364,7 @@ class _PeerCardState extends State<_PeerCard>
                                       child: Text(
                                         peer.note,
                                         style: const TextStyle(
-                                            color: Colors.white70,
+                                            color: Color(0xFF3C5A86),
                                             fontSize: 10),
                                         textAlign: TextAlign.center,
                                         overflow: TextOverflow.ellipsis,

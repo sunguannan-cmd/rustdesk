@@ -106,6 +106,9 @@ class _PeerTabPageState extends State<PeerTabPage>
       return model.multiSelectionMode ? createMultiSelectionBar(model) : widget;
     }
 
+    // uistyle: 桌面端下侧容器（tab 条 / 筛选条 / 卡片网格）与「控制远程桌面」
+    // 卡片同一条左右基准线，不再贴着右栏最左边。
+    final sidePad = isDesktop || isWebDesktop;
     return Column(
       textBaseline: TextBaseline.ideographic,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -133,7 +136,7 @@ class _PeerTabPageState extends State<PeerTabPage>
         _createStatusFilter(context),
         _createPeersView(),
       ],
-    );
+    ).paddingSymmetric(horizontal: sidePad ? 40.0 : 0.0);
   }
 
   // uistyle: 在线状态筛选条 —— 三个分段「全部 / 在线 / 离线」。

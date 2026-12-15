@@ -19,7 +19,6 @@ class UUAllDevicesPage extends StatefulWidget {
 }
 
 class _UUAllDevicesPageState extends State<UUAllDevicesPage> {
-  bool _tipClosed = false;
 
   static bool _isMobile(String platform) {
     final p = platform.toLowerCase();
@@ -49,11 +48,6 @@ class _UUAllDevicesPageState extends State<UUAllDevicesPage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   const SizedBox(height: 8),
-                  if (!_tipClosed)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 26),
-                      child: _tipBar(context),
-                    ),
                   if (computers.isNotEmpty) ...[
                     _groupHeader(context, '电脑', computers.length),
                     ...computers.map((p) => _card(context, p, localId)),
@@ -72,64 +66,6 @@ class _UUAllDevicesPageState extends State<UUAllDevicesPage> {
         }),
       );
     });
-  }
-
-  /// 顶部提示条：浅灰底 + 蓝色 ⓘ + 粗体标题 + 两行说明 + 右上 ✕。
-  Widget _tipBar(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 14, 8, 15),
-      decoration: BoxDecoration(
-        color: UU.tipBg(context),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(Icons.info_outline, size: 17, color: UU.accent),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('添加你的其他设备',
-                    style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w600,
-                        color: UU.fg(context))),
-                const SizedBox(height: 7),
-                Text.rich(
-                  TextSpan(
-                    style: UU.caption.copyWith(color: UU.fg2(context)),
-                    children: [
-                      const TextSpan(text: '用 Windows 或 macOS 设备安装本客户端后，在首页输入设备 ID 登录，即可进行'),
-                      TextSpan(
-                        text: '远程办公',
-                        style: TextStyle(color: UU.accent),
-                      ),
-                      const TextSpan(text: '、'),
-                      TextSpan(
-                        text: '远程游戏',
-                        style: TextStyle(color: UU.accent),
-                      ),
-                      const TextSpan(text: '以及文件传输。'),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 6),
-          InkResponse(
-            onTap: () => setState(() => _tipClosed = true),
-            radius: 12,
-            child: Padding(
-              padding: const EdgeInsets.all(4),
-              child: Icon(Icons.close, size: 15, color: UU.fg3(context)),
-            ),
-          ),
-        ],
-      ),
-    );
   }
 
   /// 分组标题：⌄ + 组名 + 数量。实测 UU 是「电脑 2」，字重 600。

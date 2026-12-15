@@ -27,9 +27,9 @@ class UU {
   // ---- 颜色（浅色） ----
   static const Color leftPane = Color(0xFFF7F7F7);
   static const Color leftPaneSelected = Color(0xFFECECEE);
-  static const Color cardFill = Color(0xFFFAFAFA);
+  static const Color cardFill = Color(0xFFF1F3F5);
   static const Color cardBorder = Color(0xFFEBEBEB);
-  static const Color tipFill = Color(0xFFF5F5F5);
+  static const Color tipFill = Color(0xFFEFF1F3);
   static const Color textPrimary = Color(0xFF1A1A1A);
   static const Color textSecondary = Color(0xFF646464);
   static const Color textMuted = Color(0xFF9A9A9A);
