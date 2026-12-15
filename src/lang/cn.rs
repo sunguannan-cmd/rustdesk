@@ -19,7 +19,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Recent sessions", "最近访问过"),
         ("Address book", "地址簿"),
         ("Confirmation", "确认"),
-        ("TCP tunneling", "TCP 隧道"),
+        ("TCP tunneling", "端口映射"),
         ("Remove", "删除"),
         ("Refresh random password", "刷新随机密码"),
         ("Set your own password", "设置密码"),

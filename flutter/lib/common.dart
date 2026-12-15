@@ -4004,11 +4004,11 @@ setResizable(bool resizable) {
 
 isOptionFixed(String key) => bind.mainIsOptionFixed(key: key);
 
-bool isViewCameraMenuHidden() =>
-    bind.mainGetBuildinOption(key: kOptionHideViewCameraMenu) == 'Y';
+// uistyle: 摄像头用不上、终端不做（规格 §9.3）—— 卡片菜单、开始协助下拉、
+// 会话工具栏等所有入口恒隐藏，不再读 buildin 选项（避免旧配置把入口放回来）。
+bool isViewCameraMenuHidden() => true;
 
-bool isTerminalMenuHidden() =>
-    bind.mainGetBuildinOption(key: kOptionHideTerminalMenu) == 'Y';
+bool isTerminalMenuHidden() => true;
 
 bool isTcpTunnelingMenuHidden() =>
     bind.mainGetBuildinOption(key: kOptionHideTcpTunnelingMenu) == 'Y';

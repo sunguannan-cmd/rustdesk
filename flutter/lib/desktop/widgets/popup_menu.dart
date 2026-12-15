@@ -117,7 +117,8 @@ class MyPopupMenuItemState<T, W extends PopupMenuChildrenItem<T>>
 
 class MenuConfig {
   // adapt to the screen height
-  static const fontSize = 14.0;
+  // uistyle: 14 → 13.5，与 ☰ 菜单（13.5）统一，卡片 ⋮ 等右键菜单不再偏大。
+  static const fontSize = 13.5;
   static const midPadding = 10.0;
   static const iconScale = 0.8;
   static const iconWidth = 12.0;
