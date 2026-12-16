@@ -332,39 +332,64 @@ class _ConnectionPageState extends State<ConnectionPage>
       }
       // uistyle: 「开始协助」态 —— 照 UU「远程协助」页（2026-12-16 截图）：
       //   顶部灰色页头「远程协助」+ 本设备卡 + 远控伙伴设备卡，不再铺最近设备列表。
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Container(
-            height: 50,
-            alignment: Alignment.centerLeft,
-            padding: const EdgeInsets.symmetric(horizontal: 40),
-            decoration: const BoxDecoration(
-              color: Color(0xFFEBEAED),
-              border: Border(
-                  bottom: BorderSide(color: Color(0xFFD9D9D9), width: 1)),
-            ),
-            child: const Text('远程协助',
-                style: TextStyle(
-                    fontSize: 15.5,
-                    fontWeight: FontWeight.w600,
-                    color: Color(0xFF1A1A1A))),
-          ),
-          Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(40, 26, 41, 24),
+      // uistyle 2026-12-16 晚: 用户定「不用做成 UU 的 915×675，等比缩小即可」。
+      // 这一页按 UU 实测设计稿(右栏 682 宽)布局，再整体按右栏实际宽度等比缩放：
+      // 间距/字号/左右留白都跟着缩，不再出现固定字号的卡片在窄窗口里挤成一团。
+      return LayoutBuilder(builder: (context, constraints) {
+        const double designWidth = 682.0;
+        final double s =
+            constraints.maxWidth.isFinite ? constraints.maxWidth / designWidth : 1.0;
+        final double designHeight = constraints.maxHeight.isFinite
+            ? constraints.maxHeight / s
+            : 675.0;
+        return ClipRect(
+          child: OverflowBox(
+            alignment: Alignment.topLeft,
+            minWidth: designWidth,
+            maxWidth: designWidth,
+            minHeight: designHeight,
+            maxHeight: designHeight,
+            child: Transform.scale(
+              scale: s,
+              alignment: Alignment.topLeft,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const UUAssistLocalCard(),
-                  const SizedBox(height: 20),
-                  _buildRemoteIDTextField(context),
+                  Container(
+                    height: 50,
+                    alignment: Alignment.centerLeft,
+                    padding: const EdgeInsets.symmetric(horizontal: 40),
+                    decoration: const BoxDecoration(
+                      color: Color(0xFFEBEAED),
+                      border: Border(
+                          bottom:
+                              BorderSide(color: Color(0xFFD9D9D9), width: 1)),
+                    ),
+                    child: const Text('远程协助',
+                        style: TextStyle(
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFF1A1A1A))),
+                  ),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(40, 26, 41, 24),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const UUAssistLocalCard(),
+                          const SizedBox(height: 20),
+                          _buildRemoteIDTextField(context),
+                        ],
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ),
           ),
-        ],
-      );
+        );
+      });
     });
   }
 

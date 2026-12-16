@@ -1,5 +1,5 @@
 name: Flutter Nightly Build
-# build-trigger: 2026-12-16 17:39 (开始协助页间距照UU实测放宽：卡内 padding/分割线前后间距、大字号24→22、左列172→190、伙伴卡输入框与按钮间距24→40)
+# build-trigger: 2026-12-16 20:40 (开始协助页按 UU 682 设计稿整体等比缩放，适配当前窗口；左列回 212)
 
 on:
   schedule:

@@ -127,7 +127,7 @@ class _UUAssistLocalCardState extends State<UUAssistLocalCard> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     SizedBox(
-                      width: 190,
+                      width: 212,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
