@@ -212,7 +212,7 @@ class _ConnectionPageState extends State<ConnectionPage>
 
   final RxBool _idInputFocused = false.obs;
   final FocusNode _idFocusNode = FocusNode();
-  final TextEditingController _idEditingController = TextEditingController();
+  final TextEditingController fieldTextEditingController = TextEditingController();
 
   String selectedConnectionType = 'Connect';
 
@@ -230,7 +230,7 @@ class _ConnectionPageState extends State<ConnectionPage>
     super.initState();
     _allPeersLoader.init(setState);
     _idFocusNode.addListener(onFocusChanged);
-    Get.put<TextEditingController>(_idEditingController);
+    Get.put<TextEditingController>(fieldTextEditingController);
     Get.put<IDTextEditingController>(_idController);
     windowManager.addListener(this);
   }
@@ -242,7 +242,7 @@ class _ConnectionPageState extends State<ConnectionPage>
     _allPeersLoader.clear();
     _idFocusNode.removeListener(onFocusChanged);
     _idFocusNode.dispose();
-    _idEditingController.dispose();
+    fieldTextEditingController.dispose();
     if (Get.isRegistered<IDTextEditingController>()) {
       Get.delete<IDTextEditingController>();
     }
@@ -293,9 +293,9 @@ class _ConnectionPageState extends State<ConnectionPage>
         _allPeersLoader.getAllPeers();
       }
 
-      final textLength = _idEditingController.value.text.length;
+      final textLength = fieldTextEditingController.value.text.length;
       // Select all to facilitate removing text, just following the behavior of address input of chrome.
-      _idEditingController.selection =
+      fieldTextEditingController.selection =
           TextSelection(baseOffset: 0, extentOffset: textLength);
     }
   }
@@ -455,7 +455,7 @@ class _ConnectionPageState extends State<ConnectionPage>
                 width: 180,
                 height: 30,
                 child: TextField(
-                  controller: _idEditingController,
+                  controller: fieldTextEditingController,
                   focusNode: _idFocusNode,
                   autocorrect: false,
                   enableSuggestions: false,
@@ -490,7 +490,7 @@ class _ConnectionPageState extends State<ConnectionPage>
                     _idController.id = v;
                   },
                   onSubmitted: (_) {
-                    if (_idEditingController.text.trim().isNotEmpty) {
+                    if (fieldTextEditingController.text.trim().isNotEmpty) {
                       onConnect();
                     }
                   },
@@ -498,7 +498,7 @@ class _ConnectionPageState extends State<ConnectionPage>
               ),
               const SizedBox(width: 24),
               ValueListenableBuilder<TextEditingValue>(
-                valueListenable: _idEditingController,
+                valueListenable: fieldTextEditingController,
                 builder: (context, value, _) {
                   final enabled = value.text.trim().isNotEmpty;
                   return SizedBox(

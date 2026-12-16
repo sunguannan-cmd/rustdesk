@@ -1539,6 +1539,13 @@ impl Connection<'_> {
     }
 
     async fn check_id_whitelist(&mut self) -> bool {
+        // uistyle: 开始协助页「允许他人远程协助」开关。缺省允许；设为 "N" 时
+        // 直接拒绝所有连入请求（只在登录握手阶段拦，不碰 stop-service，避免卸载守护进程）。
+        if Config::get_option("uu-allow-remote-assist") == "N" {
+            self.send_login_error_before_close("Remote assistance is disabled on this device")
+                .await;
+            return false;
+        }
         let id_whitelist: Vec<String> = Config::get_option(keys::OPTION_ID_WHITELIST)
             .split(',')
             .map(|x| x.trim().to_owned())

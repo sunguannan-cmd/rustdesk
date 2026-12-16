@@ -245,7 +245,7 @@ class _UUAssistLocalCardState extends State<UUAssistLocalCard> {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            permanentOnly
+                            method == kUsePermanentPassword
                                 ? '固定验证码长期有效，可在设置中修改'
                                 : '每次远控结束刷新',
                             style: const TextStyle(
