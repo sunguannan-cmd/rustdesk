@@ -22,6 +22,7 @@ import '../../models/platform_model.dart';
 import '../../desktop/widgets/material_mod_popup_menu.dart' as mod_menu;
 import '../../desktop/widgets/uu_all_devices.dart';
 import '../../desktop/widgets/uu_kit.dart';
+import '../widgets/uu_assist_local_card.dart';
 
 class OnlineStatusWidget extends StatefulWidget {
   const OnlineStatusWidget({Key? key, this.onSvcStatusChanged})
@@ -229,16 +230,6 @@ class _ConnectionPageState extends State<ConnectionPage>
     super.initState();
     _allPeersLoader.init(setState);
     _idFocusNode.addListener(onFocusChanged);
-    if (_idController.text.isEmpty) {
-      WidgetsBinding.instance.addPostFrameCallback((_) async {
-        final lastRemoteId = await bind.mainGetLastRemoteId();
-        if (lastRemoteId != _idController.id) {
-          setState(() {
-            _idController.id = lastRemoteId;
-          });
-        }
-      });
-    }
     Get.put<TextEditingController>(_idEditingController);
     Get.put<IDTextEditingController>(_idController);
     windowManager.addListener(this);
@@ -339,32 +330,39 @@ class _ConnectionPageState extends State<ConnectionPage>
           ],
         );
       }
-      // uistyle: 「开始协助」态 —— 与「全部设备」共用同一套标题位置与留白。
+      // uistyle: 「开始协助」态 —— 照 UU「远程协助」页（2026-12-16 截图）：
+      //   顶部灰色页头「远程协助」+ 本设备卡 + 远控伙伴设备卡，不再铺最近设备列表。
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const UUContentPadding(
-            child: Padding(
-              padding: EdgeInsets.only(top: 18),
-              child: UUPageTitle('开始协助'),
+          Container(
+            height: 50,
+            alignment: Alignment.centerLeft,
+            padding: const EdgeInsets.symmetric(horizontal: 40),
+            decoration: const BoxDecoration(
+              color: Color(0xFFEBEAED),
+              border: Border(
+                  bottom: BorderSide(color: Color(0xFFD9D9D9), width: 1)),
             ),
+            child: const Text('远程协助',
+                style: TextStyle(
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF1A1A1A))),
           ),
           Expanded(
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(top: 14),
-                  child: UUContentPadding(
-                    child: _buildRemoteIDTextField(context),
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Expanded(child: PeerTabPage()),
-              ],
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(40, 26, 41, 24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const UUAssistLocalCard(),
+                  const SizedBox(height: 20),
+                  _buildRemoteIDTextField(context),
+                ],
+              ),
             ),
           ),
-          if (!isOutgoingOnly) const Divider(height: 1),
-          if (!isOutgoingOnly) OnlineStatusWidget()
         ],
       );
     });
@@ -420,343 +418,122 @@ class _ConnectionPageState extends State<ConnectionPage>
     );
   }
 
-  /// UI for the remote ID TextField.
-  /// Search for a peer.
+  /// uistyle 2026-12-16: 「远控伙伴设备」卡 —— 照 UU 远程协助页：
+  /// 标题 + 说明 + 分割线 + 「伙伴的设备 ID」输入框 + 连接按钮（空时灰态）。
   Widget _buildRemoteIDTextField(BuildContext context) {
-    // uistyle 2026-12-14: 原来这里是「白卡 + 大阴影 + 22 号标题」，和首页的
-    // 浅灰卡、14.5 号正文完全两套。改成与首页卡片同一套：UU.fill 底、1px 描边、
-    // 圆角 10、标题 14.5/500，输入框 15 号带描边，按钮 36 高主色蓝。
-    var w = Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 18, 16, 18),
       decoration: BoxDecoration(
-          color: UU.fill(context),
-          borderRadius: const BorderRadius.all(Radius.circular(10)),
-          border: Border.all(color: UU.border(context))),
-      child: Ink(
-        child: Column(
-          children: [
-            Row(
-              children: [
-                Text('控制远程桌面',
-                    style: TextStyle(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w600,
-                        color: UU.fg(context))),
-                const SizedBox(width: 4),
-                Tooltip(
-                  waitDuration: const Duration(milliseconds: 300),
-                  message: translate('id_input_tip'),
-                  child: Icon(Icons.help_outline_outlined,
-                      size: 14, color: UU.fg3(context)),
-                ),
-              ],
-            ).marginOnly(bottom: 12),
-            Row(
-              children: [
-                Expanded(
-                    child: RawAutocomplete<Peer>(
-                  optionsBuilder: (TextEditingValue textEditingValue) {
-                    if (textEditingValue.text == '') {
-                      _autocompleteOpts = const Iterable<Peer>.empty();
-                    } else if (_allPeersLoader.peers.isEmpty &&
-                        !_allPeersLoader.isPeersLoaded) {
-                      Peer emptyPeer = Peer(
-                        id: '',
-                        username: '',
-                        hostname: '',
-                        alias: '',
-                        platform: '',
-                        tags: [],
-                        hash: '',
-                        password: '',
-                        forceAlwaysRelay: false,
-                        rdpPort: '',
-                        rdpUsername: '',
-                        loginName: '',
-                        device_group_name: '',
-                        note: '',
-                      );
-                      _autocompleteOpts = [emptyPeer];
-                    } else {
-                      String textWithoutSpaces =
-                          textEditingValue.text.replaceAll(" ", "");
-                      if (int.tryParse(textWithoutSpaces) != null) {
-                        textEditingValue = TextEditingValue(
-                          text: textWithoutSpaces,
-                          selection: textEditingValue.selection,
-                        );
-                      }
-                      String textToFind = textEditingValue.text.toLowerCase();
-                      _autocompleteOpts = _allPeersLoader.peers
-                          .where((peer) =>
-                              peer.id.toLowerCase().contains(textToFind) ||
-                              peer.username
-                                  .toLowerCase()
-                                  .contains(textToFind) ||
-                              peer.hostname
-                                  .toLowerCase()
-                                  .contains(textToFind) ||
-                              peer.alias.toLowerCase().contains(textToFind))
-                          .toList();
-                      _allPeersLoader.queryOnlines(_autocompleteOpts);
-                    }
-                    return _autocompleteOpts;
-                  },
+        color: const Color(0xFFFAFAFA),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: const Color(0xFFEBEBEB)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('远控伙伴设备',
+              style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                  height: 1.2,
+                  color: Color(0xFF191919))),
+          const SizedBox(height: 5),
+          const Text('通过其他设备的【设备 ID】及【设备验证码】启动远程控制',
+              style: TextStyle(fontSize: 12.5, color: Color(0xFF7A7A7A))),
+          const SizedBox(height: 14),
+          const Divider(height: 1, thickness: 1, color: Color(0xFFE8E8E8)),
+          const SizedBox(height: 14),
+          const Text('伙伴的设备 ID',
+              style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                  color: Color(0xFF191919))),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              SizedBox(
+                width: 180,
+                height: 30,
+                child: TextField(
+                  controller: _idEditingController,
                   focusNode: _idFocusNode,
-                  textEditingController: _idEditingController,
-                  fieldViewBuilder: (
-                    BuildContext context,
-                    TextEditingController fieldTextEditingController,
-                    FocusNode fieldFocusNode,
-                    VoidCallback onFieldSubmitted,
-                  ) {
-                    updateTextAndPreserveSelection(
-                        fieldTextEditingController, _idController.text);
-                        return Obx(() => TextField(
-                          autocorrect: false,
-                          enableSuggestions: false,
-                          keyboardType: TextInputType.visiblePassword,
-                          focusNode: fieldFocusNode,
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            height: 1.3,
-                            color: UU.fg(context),
-                          ),
-                          maxLines: 1,
-                          cursorColor: UU.accent,
-                          decoration: InputDecoration(
-                              filled: true,
-                              fillColor: Theme.of(context).scaffoldBackgroundColor,
-                              counterText: '',
-                              isDense: true,
-                              hintText: _idInputFocused.value
-                                  ? null
-                                  : translate('Enter Remote ID'),
-                              hintStyle: TextStyle(
-                                  fontSize: 13.5, color: UU.fg3(context)),
-                              contentPadding: const EdgeInsets.symmetric(
-                                  horizontal: 12, vertical: 11),
-                              border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(8),
-                                  borderSide:
-                                      BorderSide(color: UU.border(context))),
-                              enabledBorder: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(8),
-                                  borderSide:
-                                      BorderSide(color: UU.border(context))),
-                              focusedBorder: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(8),
-                                  borderSide:
-                                      const BorderSide(color: UU.accent))),
-                          controller: fieldTextEditingController,
-                          inputFormatters: [IDTextInputFormatter()],
-                          onChanged: (v) {
-                            _idController.id = v;
-                          },
-                          onSubmitted: (_) {
-                            onConnect();
-                          },
-                        ).workaroundFreezeLinuxMint());
-                  },
-                  onSelected: (option) {
-                    setState(() {
-                      _idController.id = option.id;
-                      FocusScope.of(context).unfocus();
-                    });
-                  },
-                  optionsViewBuilder: (BuildContext context,
-                      AutocompleteOnSelected<Peer> onSelected,
-                      Iterable<Peer> options) {
-                    options = _autocompleteOpts;
-                    double maxHeight = options.length * 50;
-                    if (options.length == 1) {
-                      maxHeight = 52;
-                    } else if (options.length == 3) {
-                      maxHeight = 146;
-                    } else if (options.length == 4) {
-                      maxHeight = 193;
-                    }
-                    maxHeight = maxHeight.clamp(0, 200);
-
-                    return Align(
-                      alignment: Alignment.topLeft,
-                      child: Container(
-                          decoration: BoxDecoration(
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withOpacity(0.3),
-                                blurRadius: 5,
-                                spreadRadius: 1,
-                              ),
-                            ],
-                          ),
-                          child: ClipRRect(
-                              borderRadius: BorderRadius.circular(5),
-                              child: Material(
-                                elevation: 4,
-                                child: ConstrainedBox(
-                                  constraints: BoxConstraints(
-                                    maxHeight: maxHeight,
-                                    maxWidth: 319,
-                                  ),
-                                  child: _allPeersLoader.peers.isEmpty &&
-                                          !_allPeersLoader.isPeersLoaded
-                                      ? Container(
-                                          height: 80,
-                                          child: Center(
-                                            child: CircularProgressIndicator(
-                                              strokeWidth: 2,
-                                            ),
-                                          ))
-                                      : Padding(
-                                          padding:
-                                              const EdgeInsets.only(top: 5),
-                                          child: ListView(
-                                            children: options
-                                                .map((peer) =>
-                                                    AutocompletePeerTile(
-                                                        onSelect: () =>
-                                                            onSelected(peer),
-                                                        peer: peer))
-                                                .toList(),
-                                          ),
-                                        ),
-                                ),
-                              ))),
-                    );
-                  },
-                )),
-              ],
-            ),
-            Padding(
-              padding: const EdgeInsets.only(top: 12.0),
-              child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-                SizedBox(
-                  height: 36.0,
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: UU.accent,
-                      foregroundColor: Colors.white,
-                      elevation: 0,
-                      padding: const EdgeInsets.symmetric(horizontal: 20),
-                      minimumSize: const Size(0, 36),
-                      textStyle: const TextStyle(
-                          fontSize: 13.5, fontWeight: FontWeight.w500),
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8)),
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  style: const TextStyle(
+                      fontSize: 13, color: Color(0xFF191919)),
+                  cursorColor: UU.accent,
+                  decoration: InputDecoration(
+                    filled: true,
+                    fillColor: Colors.white,
+                    isDense: true,
+                    contentPadding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                    hintText: '请输入设备 ID',
+                    hintStyle: const TextStyle(
+                        fontSize: 13, color: Color(0xFFB0B0B0)),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(6),
+                      borderSide: const BorderSide(color: Color(0xFFDCDCDC)),
                     ),
-                    onPressed: () {
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(6),
+                      borderSide: const BorderSide(color: Color(0xFFDCDCDC)),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(6),
+                      borderSide:
+                          const BorderSide(color: UU.accent, width: 1.2),
+                    ),
+                  ),
+                  inputFormatters: [IDTextInputFormatter()],
+                  onChanged: (v) {
+                    _idController.id = v;
+                  },
+                  onSubmitted: (_) {
+                    if (_idEditingController.text.trim().isNotEmpty) {
                       onConnect();
-                    },
-                    child: Text(translate("Connect")),
-                  ),
+                    }
+                  },
                 ),
-                const SizedBox(width: 8),
-                Container(
-                  height: 36.0,
-                  width: 36.0,
-                  decoration: BoxDecoration(
-                    border: Border.all(color: UU.border(context)),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Center(
-                    child: StatefulBuilder(
-                      builder: (context, setState) {
-                        var offset = Offset(0, 0);
-                        return Obx(() => InkWell(
-                              child: _menuOpen.value
-                                  ? Transform.rotate(
-                                      angle: pi,
-                                      child: Icon(IconFont.more, size: 16),
-                                    )
-                                  : Icon(IconFont.more, size: 16),
-                              onTapDown: (e) {
-                                offset = e.globalPosition;
-                              },
-                              onTap: () async {
-                                _menuOpen.value = true;
-                                final x = offset.dx;
-                                final y = offset.dy;
-                                await mod_menu
-                                    .showMenu(
-                                  context: context,
-                                  position: RelativeRect.fromLTRB(x, y, x, y),
-                                  items: [
-                                    (
-                                      'Transfer file',
-                                      () => onConnect(isFileTransfer: true)
-                                    ),
-                                    if (!isViewCameraMenuHidden())
-                                      (
-                                        'View camera',
-                                        () => onConnect(isViewCamera: true)
-                                      ),
-                                    if (!isTerminalMenuHidden())
-                                      (
-                                        '${translate('Terminal')} (beta)',
-                                        () => onConnect(isTerminal: true)
-                                      ),
-                                    // `connect` routes this through the
-                                    // desktop path only; the peer card gates
-                                    // it the same way.
-                                    if (isDesktop && !isTcpTunnelingMenuHidden())
-                                      (
-                                        'TCP tunneling',
-                                        () => onConnect(isTcpTunneling: true)
-                                      ),
-                                  ]
-                                      .map<MenuEntryBase<String>>(
-                                          (e) => MenuEntryButton<String>(
-                                            childBuilder: (TextStyle? style) =>
-                                                Text(
-                                              translate(e.$1),
-                                              style: style,
-                                            ),
-                                            proc: () => e.$2(),
-                                            padding: EdgeInsets.symmetric(
-                                                horizontal:
-                                                    kDesktopMenuPadding.left),
-                                            dismissOnClicked: true,
-                                          ))
-                                      .followedBy([
-                                        MenuEntryDivider<String>(),
-                                        _requestApprovalMenu(context),
-                                      ])
-                                      .map((e) => e.build(
-                                          context,
-                                          const MenuConfig(
-                                              commonColor: CustomPopupMenuTheme
-                                                  .commonColor,
-                                              height:
-                                                  CustomPopupMenuTheme.height,
-                                              dividerHeight:
-                                                  CustomPopupMenuTheme
-                                                      .dividerHeight)))
-                                      .expand((i) => i)
-                                      .toList(),
-                                  elevation: 8,
-                                )
-                                    .then((_) {
-                                  _menuOpen.value = false;
-                                });
-                              },
-                            ));
-                      },
+              ),
+              const SizedBox(width: 24),
+              ValueListenableBuilder<TextEditingValue>(
+                valueListenable: _idEditingController,
+                builder: (context, value, _) {
+                  final enabled = value.text.trim().isNotEmpty;
+                  return SizedBox(
+                    width: 82,
+                    height: 30,
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor:
+                            enabled ? UU.accent : const Color(0xFFEFEFEF),
+                        foregroundColor:
+                            enabled ? Colors.white : const Color(0xFFB0B0B0),
+                        disabledBackgroundColor: const Color(0xFFEFEFEF),
+                        disabledForegroundColor: const Color(0xFFB0B0B0),
+                        elevation: 0,
+                        padding: EdgeInsets.zero,
+                        minimumSize: const Size(82, 30),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        textStyle: const TextStyle(
+                            fontSize: 13, fontWeight: FontWeight.w500),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(6)),
+                      ),
+                      onPressed: enabled ? () => onConnect() : null,
+                      child: const Text('连接'),
                     ),
-                  ),
-                ),
-              ]),
-            ),
-          ],
-        ),
+                  );
+                },
+              ),
+            ],
+          ),
+        ],
       ),
     );
-    return Container(
-        constraints: const BoxConstraints(maxWidth: 600), child: w);
   }
 }
-
 
 /// uistyle: 右侧设备详情面板。
 /// 布局照 UU：设备名 + 在线状态 / 设备 ID / 连接方式 / 验证密码 / 进入桌面。
