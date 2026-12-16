@@ -422,7 +422,7 @@ class _ConnectionPageState extends State<ConnectionPage>
   /// 标题 + 说明 + 分割线 + 「伙伴的设备 ID」输入框 + 连接按钮（空时灰态）。
   Widget _buildRemoteIDTextField(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 18, 16, 18),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 25),
       decoration: BoxDecoration(
         color: const Color(0xFFFAFAFA),
         borderRadius: BorderRadius.circular(10),
@@ -437,18 +437,18 @@ class _ConnectionPageState extends State<ConnectionPage>
                   fontWeight: FontWeight.w700,
                   height: 1.2,
                   color: Color(0xFF191919))),
-          const SizedBox(height: 5),
+          const SizedBox(height: 7.5),
           const Text('通过其他设备的【设备 ID】及【设备验证码】启动远程控制',
               style: TextStyle(fontSize: 12.5, color: Color(0xFF7A7A7A))),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
           const Divider(height: 1, thickness: 1, color: Color(0xFFE8E8E8)),
-          const SizedBox(height: 14),
+          const SizedBox(height: 26),
           const Text('伙伴的设备 ID',
               style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w500,
                   color: Color(0xFF191919))),
-          const SizedBox(height: 8),
+          const SizedBox(height: 12),
           Row(
             children: [
               SizedBox(
@@ -496,7 +496,7 @@ class _ConnectionPageState extends State<ConnectionPage>
                   },
                 ),
               ),
-              const SizedBox(width: 24),
+              const SizedBox(width: 40),
               ValueListenableBuilder<TextEditingValue>(
                 valueListenable: fieldTextEditingController,
                 builder: (context, value, _) {

@@ -94,7 +94,7 @@ class _UUAssistLocalCardState extends State<UUAssistLocalCard> {
         builder: (context, model, _) {
           final method = model.verificationMethod;
           return Container(
-            padding: const EdgeInsets.fromLTRB(16, 18, 16, 18),
+            padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
             decoration: BoxDecoration(
               color: const Color(0xFFFAFAFA),
               borderRadius: BorderRadius.circular(10),
@@ -119,22 +119,22 @@ class _UUAssistLocalCardState extends State<UUAssistLocalCard> {
                     _UUSwitch(value: _allowAssist, onChanged: _onAllowChanged),
                   ],
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 20),
                 const Divider(
                     height: 1, thickness: 1, color: Color(0xFFE8E8E8)),
-                const SizedBox(height: 16),
+                const SizedBox(height: 28),
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     SizedBox(
-                      width: 172,
+                      width: 190,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           const Text('本设备 ID',
                               style: TextStyle(
                                   fontSize: 12.5, color: Color(0xFF595959))),
-                          const SizedBox(height: 6),
+                          const SizedBox(height: 9),
                           ValueListenableBuilder<TextEditingValue>(
                             valueListenable: model.serverId,
                             builder: (_, v, __) {
@@ -145,10 +145,10 @@ class _UUAssistLocalCardState extends State<UUAssistLocalCard> {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
-                                  fontSize: 24,
+                                  fontSize: 22,
                                   fontWeight: FontWeight.w700,
                                   height: 1.15,
-                                  letterSpacing: 0.4,
+                                  letterSpacing: 0.6,
                                   color: Color(0xFF191919),
                                 ),
                               );
@@ -200,7 +200,7 @@ class _UUAssistLocalCardState extends State<UUAssistLocalCard> {
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
-                                        fontSize: permanentOnly ? 15 : 24,
+                                        fontSize: permanentOnly ? 15 : 22,
                                         fontWeight: permanentOnly
                                             ? FontWeight.w600
                                             : FontWeight.w700,
@@ -243,7 +243,7 @@ class _UUAssistLocalCardState extends State<UUAssistLocalCard> {
                               );
                             },
                           ),
-                          const SizedBox(height: 2),
+                          const SizedBox(height: 5),
                           Text(
                             method == kUsePermanentPassword
                                 ? '固定验证码长期有效，可在设置中修改'
