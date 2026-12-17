@@ -1001,6 +1001,16 @@ jobs:
               arch: aarch64,
               vcpkg-triplet: arm64-osx,
             }
+          # uistyle 2026-12-17: 用户另一台 27 寸 iMac 是 Intel，aarch64 包装不了。
+          # 补一份 x86_64 的 dmg（原生 Intel runner 编译，vcpkg 用 x64-osx）。
+          - {
+              target: x86_64-apple-darwin,
+              os: macos-15-intel,
+              extra-build-args: "--screencapturekit",
+              extra-cargo-features: ",screencapturekit",
+              arch: x86_64,
+              vcpkg-triplet: x64-osx,
+            }
     steps:
       - name: Export GitHub Actions cache environment variables
         if: ${{ !inputs.upload-artifact }}
@@ -1195,7 +1205,7 @@ jobs:
 
       - name: Build rustdesk
         run: |
-          if [ "${{ matrix.job.target }}" = "aarch64-apple-darwin" ]; then
+          if [ "${{ matrix.job.target }}" = "aarch64-apple-darwin" ] || [ "${{ matrix.job.target }}" = "x86_64-apple-darwin" ]; then
             MIN_MACOS_VERSION="12.3"
             sed -i -e "s/MACOSX_DEPLOYMENT_TARGET\=[0-9]*.[0-9]*/MACOSX_DEPLOYMENT_TARGET=${MIN_MACOS_VERSION}/" build.py
             sed -i -e "s/platform :osx, '.*'/platform :osx, '${MIN_MACOS_VERSION}'/" flutter/macos/Podfile

@@ -1,5 +1,5 @@
 name: Flutter Nightly Build
-# build-trigger: 2026-12-16 20:40 (开始协助页按 UU 682 设计稿整体等比缩放，适配当前窗口；左列回 212)
+# build-trigger: 2026-12-17 17:40 (补 Intel Mac x86_64 构建：另一台 27 寸 iMac 是 Intel，aarch64 dmg 装不了；矩阵加 x86_64-apple-darwin @ macos-15-intel)
 
 on:
   schedule:
