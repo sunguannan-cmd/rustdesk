@@ -1,5 +1,5 @@
 name: Flutter Nightly Build
-# build-trigger: 2026-12-17 23:05 (Intel 构建修复：macos-15-intel 上跳过 brew llvm（无 bottle 改源码编译 5h 后失败），改用镜像自带 llvm@18；x86_64 保留 10.14 最低系统/Flutter 3.24.5)
+# build-trigger: 2026-12-18 03:36 (主页在线状态轮询；出厂 key 已切新公钥)
 
 on:
   schedule:
