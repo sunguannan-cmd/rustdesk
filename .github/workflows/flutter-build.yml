@@ -1062,8 +1062,34 @@ jobs:
           popd
 
       - name: Install build runtime
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
         run: |
-          brew install llvm create-dmg
+          if [ "${{ matrix.job.arch }}" = "aarch64" ]; then
+            brew install llvm create-dmg
+          else
+            # uistyle 2026-12-17: macos-15-intel runner 上 Homebrew 已不再提供 bottle（Tier 3），
+            # `brew install llvm` 会从源码编译 llvm/python 等一堆包（5 小时且 python@3.15 link 失败）。
+            # 镜像自带 llvm@18，直接拿来用（PATH + LIBCLANG_PATH 给 bindgen/screencapturekit）；
+            # 只装 create-dmg（纯 shell 脚本，无需编译）。
+            LLVM_PREFIX=""
+            for p in "$(brew --prefix llvm@18 2>/dev/null)" /usr/local/opt/llvm@18 /usr/local/opt/llvm; do
+              if [ -x "$p/bin/llvm-config" ]; then LLVM_PREFIX="$p"; break; fi
+            done
+            if [ -n "$LLVM_PREFIX" ]; then
+              echo "using preinstalled LLVM: $LLVM_PREFIX"
+              "$LLVM_PREFIX/bin/llvm-config" --version
+              echo "$LLVM_PREFIX/bin" >> "$GITHUB_PATH"
+              echo "LLVM_CONFIG_PATH=$LLVM_PREFIX/bin/llvm-config" >> "$GITHUB_ENV"
+              if [ -f "$LLVM_PREFIX/lib/libclang.dylib" ]; then
+                echo "LIBCLANG_PATH=$LLVM_PREFIX/lib" >> "$GITHUB_ENV"
+              fi
+            else
+              echo "::warning::no preinstalled llvm found on ${{ matrix.job.os }}; build may fail if libclang is needed"
+            fi
+            brew install create-dmg
+          fi
           # pkg-config is handled in a separate step, because it may be already installed by `macos-latest`(14.7.1) runner
           if command -v pkg-config &>/dev/null; then
               echo "pkg-config is already installed"
@@ -1205,7 +1231,7 @@ jobs:
 
       - name: Build rustdesk
         run: |
-          if [ "${{ matrix.job.target }}" = "aarch64-apple-darwin" ] || [ "${{ matrix.job.target }}" = "x86_64-apple-darwin" ]; then
+          if [ "${{ matrix.job.target }}" = "aarch64-apple-darwin" ]; then
             MIN_MACOS_VERSION="12.3"
             sed -i -e "s/MACOSX_DEPLOYMENT_TARGET\=[0-9]*.[0-9]*/MACOSX_DEPLOYMENT_TARGET=${MIN_MACOS_VERSION}/" build.py
             sed -i -e "s/platform :osx, '.*'/platform :osx, '${MIN_MACOS_VERSION}'/" flutter/macos/Podfile
