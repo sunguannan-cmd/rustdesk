@@ -8,6 +8,9 @@ name: Build hbbs with rendezvous key exchange
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/hbbs-kx.yml'
 
 jobs:
   hbbs-kx:
