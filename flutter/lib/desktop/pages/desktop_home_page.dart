@@ -57,6 +57,8 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   var watchIsInputMonitoring = false;
   var watchIsCanRecordAudio = false;
   Timer? _updateTimer;
+  // uistyle: 左栏在线状态轮询计数（每 3 个 1s tick 查一次）。
+  int _onlineQueryTick = 0;
   bool isCardClosed = false;
 
   /// uistyle: 左栏「我的设备」的数据来源切换钩子（见 [_leftPeers]）。
@@ -147,36 +149,23 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                 child: Row(
                   children: [
                     const SizedBox(width: 16),
-                    // uistyle 2026-12-15: 在线点挂在图标列左侧留白里（不占排版位），
-                    // 设备图标盒 16..37（中心 26.5）与导航行图标盒 16..36（中心 26）同列，
-                    // 文字起点 16+21+8=45，与导航行文字同列（此前把点当行内元素把整行挤右 14pt）。
-                    SizedBox(
-                      width: 21,
-                      height: 21,
-                      child: Stack(
-                        clipBehavior: Clip.none,
-                        children: [
-                          UUDeviceBadge(
-                              platform: peer.platform,
-                              size: 21,
-                              online: peer.online),
-                          if (peer.online)
-                            Positioned(
-                              left: -16,
-                              top: 7.5,
-                              child: Container(
-                                width: 6,
-                                height: 6,
-                                decoration: const BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: Color(0xFF34C759),
-                                ),
-                              ),
-                            ),
-                        ],
+                    // 在线点常驻占位：离线时透明，保证图标列对齐
+                    Container(
+                      width: 6,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: peer.online
+                            ? const Color(0xFF34C759)
+                            : Colors.transparent,
                       ),
                     ),
                     const SizedBox(width: 8),
+                    UUDeviceBadge(
+                        platform: peer.platform,
+                        size: 21,
+                        online: peer.online),
+                    const SizedBox(width: 9),
                     Expanded(
                       child: Text(
                         name,
@@ -271,21 +260,13 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                               size: 16, color: UU.fg3(context)),
                           onSelected: (mode) =>
                               openMultiSessions(peers, mode),
-                          // uistyle 2026-12-15: 菜单项字号/行高统一到 13.5 / 36
-                          // （原来继承主题 bodyLarge 16 / 48，和整套界面差两档）。
                           itemBuilder: (_) => const [
                             PopupMenuItem(
                               value: kMultiSessionModeRotate,
-                              height: 36,
-                              textStyle: TextStyle(
-                                  fontSize: 13.5, color: Color(0xFF1A1A1A)),
                               child: Text('轮换操作 · 4 台'),
                             ),
                             PopupMenuItem(
                               value: kMultiSessionModeMonitor,
-                              height: 36,
-                              textStyle: TextStyle(
-                                  fontSize: 13.5, color: Color(0xFF1A1A1A)),
                               child: Text('并排监看 · 4 台'),
                             ),
                           ],
@@ -714,6 +695,19 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     });
     _updateTimer = periodic_immediate(const Duration(seconds: 1), () async {
       await gFFI.serverModel.fetchID();
+      // uistyle: 左栏「我的设备」的在线点 —— 地址簿 / 最近设备的 Peer 默认
+      // online=false，UU 主页不经过原版 peers_view，没人发在线查询，在线设备也
+      // 显示「离线」，右栏连「进入桌面」都被藏掉。这里每 3 秒向 hbbs 21115 查一次
+      // 当前列表的在线状态，结果经 callback_query_onlines 回填到对应 Peers 模型。
+      if (++_onlineQueryTick % 3 == 0) {
+        final ids = _leftPeers(gFFI.recentPeersModel)
+            .map((e) => e.id)
+            .where((id) => id.isNotEmpty)
+            .toList(growable: false);
+        if (ids.isNotEmpty) {
+          bind.queryOnlines(ids: ids);
+        }
+      }
       final error = await bind.mainGetError();
       if (systemError != error) {
         systemError = error;
@@ -1302,18 +1296,8 @@ class _UUWindowActions extends StatelessWidget {
       // uistyle 2026-12-14: 只留「设置」和「系统权限」。
       // 账号信息归头像、退出登录归设置页，关于没有实际内容，都撤掉。
       itemBuilder: (_) => const [
-        PopupMenuItem(
-          value: 'settings',
-          height: 36,
-          textStyle: TextStyle(fontSize: 13.5, color: Color(0xFF1A1A1A)),
-          child: Text('设置'),
-        ),
-        PopupMenuItem(
-          value: 'permissions',
-          height: 36,
-          textStyle: TextStyle(fontSize: 13.5, color: Color(0xFF1A1A1A)),
-          child: Text('系统权限'),
-        ),
+        PopupMenuItem(value: 'settings', child: Text('设置')),
+        PopupMenuItem(value: 'permissions', child: Text('系统权限')),
       ],
     );
   }
