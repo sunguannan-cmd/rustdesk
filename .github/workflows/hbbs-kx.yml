@@ -1,0 +1,48 @@
+name: Build hbbs with rendezvous key exchange
+
+# hbbs 1.1.16 (and rustdesk-server master) never answers the secure_tcp key exchange on the
+# rendezvous TCP port, so clients signed in to rustdesk-api (they carry access_token) hang
+# 18s and fail with "Failed to secure tcp: deadline has elapsed". Upstream PR #745 adds the
+# server half; this workflow builds hbbs from that PR head and uploads it as an artifact.
+# Manual trigger only: Actions -> Build hbbs with rendezvous key exchange -> Run workflow.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  hbbs-kx:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout rustdesk-server (PR #745 head)
+        uses: actions/checkout@v4
+        with:
+          repository: Lyapnev/rustdesk-server
+          ref: feat/hbbs-kx-v1
+          submodules: recursive
+          path: server
+
+      - name: Show head commit
+        run: git -C server log -1 --oneline
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: server -> target
+
+      - name: Build hbbs
+        working-directory: server
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libsqlite3-dev
+          cargo build --release --bin hbbs
+          ls -l target/release/hbbs
+
+      - name: Upload hbbs artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: hbbs-kx-linux-x86_64
+          path: server/target/release/hbbs
+          if-no-files-found: error

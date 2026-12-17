@@ -17,7 +17,11 @@ import 'package:flutter_hbb/models/platform_model.dart';
 /// 换服务器不必重新打包 —— 登录页的「服务器配置」里导入新配置即可。
 const kUUIdServer = '62.234.50.173';
 const kUUApiServer = 'http://62.234.50.173:21114';
-const kUUServerKey = 'sgn-home-2026';
+// hbbs 的非对称公钥（base64 编码的 32 字节 Ed25519 公钥）。
+// 2026-12-18 起服务端 hbbs 以对应私钥启动（-k <secret>），登录账号的连接会先和 hbbs
+// 做密钥交换再发 token；公钥不对会报 "invalid public key from rendezvous server" 或
+// "Failed to secure tcp: deadline has elapsed"。不要改回口令串。
+const kUUServerKey = 'Qz7mYl3s0YHYYCJazcG86VmgE6Sym6fu7yiQkEztotc=';
 
 /// 早期版本默认写入过的中继地址。现在中继已撤，启动时要把这个残留值清掉，
 /// 否则客户端还会拿着它去连一个已经关掉的服务。用户手填的其他地址不动。
