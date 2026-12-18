@@ -1768,6 +1768,7 @@ class _DisplayMenuState extends State<_DisplayMenu> {
         viewStyle(customPercent: _customPercent),
         scrollStyle(state, colorScheme),
         imageQuality(),
+        fps(),
         codec(),
         if (ffi.connType == ConnType.defaultConn)
           _ResolutionsMenu(
@@ -1988,6 +1989,33 @@ class _DisplayMenuState extends State<_DisplayMenu> {
                 .toList(),
           );
         });
+  }
+
+  fps() {
+    return futureBuilder(future: () async {
+      final v = await bind.sessionGetOption(
+          sessionId: widget.ffi.sessionId, arg: 'custom-fps');
+      return (v == null || v.isEmpty) ? '30' : v;
+    }(), hasData: (data) {
+      final groupValue = data as String;
+      void onChanged(String? value) async {
+        if (value == null) return;
+        await bind.sessionSetCustomFps(
+            sessionId: widget.ffi.sessionId, fps: int.parse(value));
+      }
+
+      return _SubmenuButton(
+          ffi: widget.ffi,
+          child: Text(translate('FPS')),
+          menuChildren: ['30', '60', '120', '144']
+              .map((e) => RdoMenuButton<String>(
+                  value: e,
+                  groupValue: groupValue,
+                  onChanged: onChanged,
+                  child: Text('$e FPS'),
+                  ffi: ffi))
+              .toList());
+    });
   }
 
   codec() {

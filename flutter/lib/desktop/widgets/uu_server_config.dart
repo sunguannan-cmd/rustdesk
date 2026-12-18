@@ -142,7 +142,7 @@ class _UUServerConfigDialogState extends State<UUServerConfigDialog> {
                             color: Color(0xFF1A1A1A))),
                     const SizedBox(height: 4),
                     const Text(
-                      '粘贴配置码，或 host= / api= / key= 三行（不需要中继）',
+                      '粘贴配置码，或 host= / api= / key= 三行（点对点直连）',
                       style: TextStyle(fontSize: 12, color: UU.textMuted),
                     ),
                     const SizedBox(height: 10),
@@ -229,7 +229,7 @@ class _UUServerConfigDialogState extends State<UUServerConfigDialog> {
     );
   }
 
-  /// 中继已按产品要求撤下 —— 这里说清楚，免得用户把「连不上」当成配置错。
+  /// 连接方式说明：点对点直连，不经过服务器转发。
   Widget _relayOffRow() {
     return Padding(
       padding: const EdgeInsets.only(top: 8),
@@ -238,13 +238,13 @@ class _UUServerConfigDialogState extends State<UUServerConfigDialog> {
         children: [
           const SizedBox(
             width: 78,
-            child: Text('中继',
+            child: Text('连接方式',
                 style: TextStyle(fontSize: 12.5, color: UU.textSecondary)),
           ),
           Expanded(
             child: Text(
-              '已关闭。画面只在两台设备之间直连，不经服务器转发；'
-              '打不通直连就是连不上，这是设定，不是故障。',
+              '点对点直连。画面只在两台设备之间传输，不经服务器转发；'
+              '直连打不通即无法连接。',
               style: const TextStyle(
                   fontSize: 11.5, height: 1.45, color: UU.textMuted),
             ),

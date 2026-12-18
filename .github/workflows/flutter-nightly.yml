@@ -1,5 +1,5 @@
 name: Flutter Nightly Build
-# build-trigger: 2026-12-18 15:12 (主页直接回填在线状态；设备详情离线也可手动重连)
+# build-trigger: 2026-12-18 16:45 (画质档对齐UU 流畅/高清/超清；清理中继文案；默认适应窗口；新增独立帧率选项)
 
 on:
   schedule:

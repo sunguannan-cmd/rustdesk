@@ -2395,10 +2395,12 @@ class CanvasModel with ChangeNotifier {
   updateSize() => _size = getSize();
 
   updateViewStyle({refreshMousePos = true, notify = true}) async {
-    final style = await bind.sessionGetViewStyle(sessionId: sessionId);
+    var style = await bind.sessionGetViewStyle(sessionId: sessionId);
     if (style == null) {
       return;
     }
+    // uistyle: 默认按「适应窗口」显示，避免容器小于远端画面时鼠标拖着画面平移。
+    if (style.isEmpty) style = kRemoteViewStyleAdaptive;
 
     updateSize();
     final displayWidth = getDisplayWidth();
