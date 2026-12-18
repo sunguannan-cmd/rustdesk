@@ -16,6 +16,7 @@ import 'package:flutter_hbb/models/peer_tab_model.dart';
 import 'package:flutter_hbb/models/state_model.dart';
 import 'package:flutter_hbb/utils/multi_window_manager.dart';
 import 'package:flutter_hbb/utils/platform_channel.dart';
+import 'package:flutter_hbb/uistyle_flags.dart';
 import 'package:get/get.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -59,6 +60,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   Timer? _updateTimer;
   // uistyle: 左栏在线状态轮询计数（每 3 个 1s tick 查一次）。
   int _onlineQueryTick = 0;
+  int _accountFlagsTick = 0;
   bool isCardClosed = false;
 
   /// uistyle: 左栏「我的设备」的数据来源切换钩子（见 [_leftPeers]）。
@@ -704,6 +706,10 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     });
     _updateTimer = periodic_immediate(const Duration(seconds: 1), () async {
       await gFFI.serverModel.fetchID();
+      // 账号级功能开关（录屏/截屏是否显示），每 30 秒拉一次服务端配置。
+      if (++_accountFlagsTick % 30 == 0) {
+        UUAccountFlags.refresh();
+      }
       // uistyle: 左栏「我的设备」的在线点 —— 地址簿 / 最近设备的 Peer 默认
       // online=false，UU 主页不经过原版 peers_view，没人发在线查询，在线设备也
       // 显示「离线」，右栏连「进入桌面」都被藏掉。这里每 3 秒向 hbbs 21115 查一次

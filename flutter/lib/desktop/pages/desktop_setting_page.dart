@@ -24,6 +24,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../common/widgets/dialog.dart';
 import '../widgets/uu_kit.dart';
+import '../widgets/uu_privacy_enhance.dart';
 
 const double _kTabWidth = 200;
 const double _kTabHeight = 36;
@@ -1408,6 +1409,7 @@ class _DisplayState extends State<_Display> {
       if (isDesktop) trackpadSpeed(context),
       if (shouldShowKeyboardModeSetting()) keyboardMode(),
       if (!isWeb) privacyModeImpl(context),
+      if (!isWeb && isDesktop) const UUPrivacyEnhanceCard(),
       other(context),
     ]).marginOnly(bottom: _kListViewBottomMargin);
   }

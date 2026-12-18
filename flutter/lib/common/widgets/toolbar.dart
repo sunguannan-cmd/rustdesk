@@ -15,6 +15,7 @@ import 'package:flutter_hbb/models/shortcut_model.dart';
 import 'package:flutter_hbb/utils/multi_window_manager.dart';
 import 'package:get/get.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:flutter_hbb/uistyle_flags.dart';
 
 bool isEditOsPassword = false;
 const String kPeerOptionAllowWaylandKeyboard = 'allow-wayland-keyboard';
@@ -755,6 +756,7 @@ List<TTextMenu> toolbarControls(BuildContext context, String id, FFI ffi) {
   // 2. Mobile, copy the image to the clipboard
   if ((isDefaultConn || ffi.connType == ConnType.viewCamera) &&
       isDesktop &&
+      !UUAccountFlags.hideScreenshot &&
       bind.mainGetBuildinOption(key: kOptionHideToolbarScreenshot) != 'Y') {
     final isScreenshotSupported = bind.sessionGetCommonSync(
         sessionId: sessionId, key: 'is_screenshot_supported', param: '');

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/desktop/widgets/tabbar_widget.dart';
+import 'package:flutter_hbb/desktop/widgets/uu_port_forward_wizard.dart';
 import 'package:flutter_hbb/models/model.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:get/get.dart';
@@ -178,11 +179,102 @@ class _PortForwardPageState extends State<PortForwardPage>
                 ]),
               );
             } else if (index == 1) {
-              return buildTunnelAddRow(context);
+              return buildTunnelAddEntry(context);
             } else {
               return buildTunnelDataRow(context, pfs[index - 2], index - 2);
             }
           }))),
+    );
+  }
+
+  // UU 风格入口：优先四步向导，保留「手动填写」折叠入口以兼容原用法。
+  Widget buildTunnelAddEntry(BuildContext context) {
+    final showManual = false.obs;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          height: _kRowHeight,
+          decoration:
+              BoxDecoration(color: Theme.of(context).colorScheme.background),
+          child: Row(
+            children: [
+              const SizedBox(width: 20),
+              Container(
+                width: 30,
+                height: 30,
+                decoration: BoxDecoration(
+                  color: const Color(0xFF3D7DF6).withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Icon(Icons.add_rounded,
+                    size: 20, color: Color(0xFF3D7DF6)),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: const [
+                    Text('添加端口映射',
+                        style: TextStyle(
+                            fontSize: 13.5, fontWeight: FontWeight.w600)),
+                    SizedBox(height: 2),
+                    Text('用四步向导快速创建一条映射规则',
+                        style: TextStyle(fontSize: 11, color: Color(0xFF9AA1AD))),
+                  ],
+                ),
+              ),
+              TextButton(
+                onPressed: () => showManual.toggle(),
+                child: Obx(() => Text(
+                      showManual.value ? '收起手动填写' : '手动填写',
+                      style: const TextStyle(fontSize: 12),
+                    )),
+              ),
+              const SizedBox(width: 8),
+              SizedBox(
+                height: 36,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF3D7DF6),
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8)),
+                  ),
+                  onPressed: () async {
+                    final ok = await showPortForwardWizard(
+                      context,
+                      onFinish: (localPort, remoteHost, remotePort) async {
+                        try {
+                          await bind.sessionAddPortForward(
+                            sessionId: _ffi.sessionId,
+                            localPort: localPort,
+                            remoteHost: remoteHost,
+                            remotePort: remotePort,
+                          );
+                          refreshTunnelConfig();
+                          return true;
+                        } catch (e) {
+                          debugPrint('add port forward failed: $e');
+                          return false;
+                        }
+                      },
+                    );
+                    if (ok) refreshTunnelConfig();
+                  },
+                  child: const Text('开始配置',
+                      style: TextStyle(fontSize: 12.5)),
+                ),
+              ).marginSymmetric(horizontal: 10),
+            ],
+          ),
+        ),
+        Obx(() => Offstage(
+              offstage: !showManual.value,
+              child: buildTunnelAddRow(context),
+            )),
+      ],
     );
   }
 

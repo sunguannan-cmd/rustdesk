@@ -22,6 +22,7 @@ import '../../models/platform_model.dart';
 import '../../desktop/widgets/material_mod_popup_menu.dart' as mod_menu;
 import '../../desktop/widgets/uu_all_devices.dart';
 import '../../desktop/widgets/uu_kit.dart';
+import '../../utils/wol.dart';
 
 class OnlineStatusWidget extends StatefulWidget {
   const OnlineStatusWidget({Key? key, this.onSvcStatusChanged})
@@ -780,6 +781,86 @@ class _DeviceDetailPaneState extends State<_DeviceDetailPane> {
     return p.id;
   }
 
+  /// 远程开机：输入被控机网卡 MAC，向局域网发魔术包（需被控机已开启 WOL）。
+  Future<void> _wakeOnLanDialog() async {
+    final id = widget.peer.id;
+    final macCtrl = TextEditingController(
+        text: bind.mainGetLocalOption(key: 'wol_mac_$id'));
+    final bcCtrl = TextEditingController(
+        text: bind.mainGetLocalOption(key: 'wol_bc_$id').isEmpty
+            ? '255.255.255.255'
+            : bind.mainGetLocalOption(key: 'wol_bc_$id'));
+    String? err;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, setLocal) {
+        return AlertDialog(
+          title: const Text('远程开机（局域网唤醒）'),
+          content: SizedBox(
+            width: 360,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  '需被控电脑已在 BIOS 和网卡属性中开启 Wake-on-LAN，'
+                  '且本机与它在同一局域网。',
+                  style: TextStyle(fontSize: 12, color: Colors.black54),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: macCtrl,
+                  decoration: const InputDecoration(
+                    labelText: '被控机 MAC 地址',
+                    hintText: 'AA:BB:CC:DD:EE:FF',
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: bcCtrl,
+                  decoration: const InputDecoration(
+                    labelText: '广播地址（一般不用改）',
+                    hintText: '255.255.255.255',
+                  ),
+                ),
+                if (err != null) ...[
+                  const SizedBox(height: 8),
+                  Text(err!, style: const TextStyle(color: Colors.red, fontSize: 12)),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                try {
+                  await sendWakeOnLan(macCtrl.text, broadcast: bcCtrl.text);
+                  await bind.mainSetLocalOption(
+                      key: 'wol_mac_$id', value: macCtrl.text.trim());
+                  await bind.mainSetLocalOption(
+                      key: 'wol_bc_$id', value: bcCtrl.text.trim());
+                  if (ctx.mounted) Navigator.of(ctx).pop();
+                  if (mounted) {
+                    setState(() {});
+                  }
+                } catch (e) {
+                  setLocal(() => err = e.toString().replaceFirst('FormatException: ', ''));
+                }
+              },
+              child: const Text('发送唤醒包'),
+            ),
+          ],
+        );
+      }),
+    );
+    macCtrl.dispose();
+    bcCtrl.dispose();
+  }
+
   void _connectDesktop() =>
       connect(context, widget.peer.id, loginMethod: 'password');
 
@@ -1004,6 +1085,36 @@ class _DeviceDetailPaneState extends State<_DeviceDetailPane> {
                                   style: TextStyle(
                                       fontSize: 11.5,
                                       color: Colors.white.withOpacity(0.75)),
+                                ),
+                                const SizedBox(height: 2),
+                                InkWell(
+                                  onTap: _wakeOnLanDialog,
+                                  borderRadius: BorderRadius.circular(6),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 8, vertical: 4),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(Icons.power_settings_new,
+                                            size: 13,
+                                            color: Colors.white
+                                                .withOpacity(0.9)),
+                                        const SizedBox(width: 4),
+                                        Text(
+                                          '远程开机',
+                                          style: TextStyle(
+                                              fontSize: 12,
+                                              color: Colors.white
+                                                  .withOpacity(0.9),
+                                              decoration:
+                                                  TextDecoration.underline,
+                                              decorationColor:
+                                                  Colors.white54),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
                                 ),
                               ],
                             ],

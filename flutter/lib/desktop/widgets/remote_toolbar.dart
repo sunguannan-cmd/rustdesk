@@ -25,6 +25,8 @@ import './popup_menu.dart';
 import './kb_layout_type_chooser.dart';
 import 'package:flutter_hbb/utils/scale.dart';
 import 'package:flutter_hbb/common/widgets/custom_scale_base.dart';
+import 'package:flutter_hbb/uistyle_flags.dart';
+import './uu_remote_toolbar.dart';
 
 enum _ToolbarEdge { top, right, bottom, left }
 
@@ -479,6 +481,7 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
   // Kept in sync after settings-triggered rebuilds.
   final _multiEdgeEnabled = false.obs;
   final _dockingOptionsInitialized = false.obs;
+  bool _uuPanelOpen = false;
   bool _pendingDockingOptionSync = false;
   int _dockingOptionSyncSerial = 0;
   int _dragEpoch = 0;
@@ -670,7 +673,11 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
   }
 
   _debouncerHideProc(int v) {
-    if (!pin && collapse.isFalse && _isCursorOverImage && _dragging.isFalse) {
+    if (!_uuPanelOpen &&
+        !pin &&
+        collapse.isFalse &&
+        _isCursorOverImage &&
+        _dragging.isFalse) {
       collapse.value = true;
     }
   }
@@ -802,6 +809,27 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
 
   Widget _buildToolbar(
       BuildContext context, _ToolbarEdge edge, bool isHorizontal) {
+    if (edge == _ToolbarEdge.top && !isWeb && !isWebDesktop) {
+      return SizedBox(
+        width: double.infinity,
+        child: UURemoteTopBar(
+          id: widget.id,
+          ffi: widget.ffi,
+          state: widget.state,
+          setFullscreen: _setFullscreen,
+          minimize: _minimize,
+          onClose: () async {
+            if (await showConnEndAuditDialogCloseCanceled(ffi: widget.ffi)) {
+              return;
+            }
+            closeConnection(id: widget.id);
+          },
+          onMenuOpenChanged: (open) {
+            _uuPanelOpen = open;
+          },
+        ),
+      );
+    }
     final List<Widget> toolbarItems = [];
     toolbarItems.add(_PinMenu(state: widget.state));
     toolbarItems.add(Obx(() {
@@ -849,7 +877,7 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
     if (widget.ffi.connType == ConnType.defaultConn &&
         bind.mainGetBuildinOption(key: kOptionHideToolbarKeyboardSettings) !=
             'Y') {
-      toolbarItems.add(_KeyboardMenu(id: widget.id, ffi: widget.ffi));
+      toolbarItems.add(UUKeyboardMenu(id: widget.id, ffi: widget.ffi));
     }
     toolbarItems.add(_ChatMenu(id: widget.id, ffi: widget.ffi));
     if (!isWeb) {
@@ -1771,7 +1799,7 @@ class _DisplayMenuState extends State<_DisplayMenu> {
         fps(),
         codec(),
         if (ffi.connType == ConnType.defaultConn)
-          _ResolutionsMenu(
+          UUResolutionsMenu(
             id: widget.id,
             ffi: widget.ffi,
             screenAdjustor: _screenAdjustor,
@@ -1882,7 +1910,7 @@ class _DisplayMenuState extends State<_DisplayMenu> {
         switchInCurve: Curves.easeOut,
         switchOutCurve: Curves.easeIn,
         child: isCustom
-            ? _CustomScaleMenuControls(ffi: ffi, onChanged: onChanged)
+            ? UUCustomScaleMenuControls(ffi: ffi, onChanged: onChanged)
             : SizedBox.shrink(),
       );
     });
@@ -2076,19 +2104,20 @@ class _DisplayMenuState extends State<_DisplayMenu> {
   }
 }
 
-class _CustomScaleMenuControls extends StatefulWidget {
+class UUCustomScaleMenuControls extends StatefulWidget {
   final FFI ffi;
   final ValueChanged<int>? onChanged;
-  const _CustomScaleMenuControls({Key? key, required this.ffi, this.onChanged})
+  const UUCustomScaleMenuControls(
+      {Key? key, required this.ffi, this.onChanged})
       : super(key: key);
 
   @override
-  State<_CustomScaleMenuControls> createState() =>
-      _CustomScaleMenuControlsState();
+  State<UUCustomScaleMenuControls> createState() =>
+      _UUCustomScaleMenuControlsState();
 }
 
-class _CustomScaleMenuControlsState
-    extends CustomScaleControls<_CustomScaleMenuControls> {
+class _UUCustomScaleMenuControlsState
+    extends CustomScaleControls<UUCustomScaleMenuControls> {
   @override
   FFI get ffi => widget.ffi;
 
@@ -2248,12 +2277,12 @@ class _RectValueThumbShape extends SliderComponentShape {
   }
 }
 
-class _ResolutionsMenu extends StatefulWidget {
+class UUResolutionsMenu extends StatefulWidget {
   final String id;
   final FFI ffi;
   final ScreenAdjustor screenAdjustor;
 
-  _ResolutionsMenu({
+  UUResolutionsMenu({
     Key? key,
     required this.id,
     required this.ffi,
@@ -2261,13 +2290,13 @@ class _ResolutionsMenu extends StatefulWidget {
   }) : super(key: key);
 
   @override
-  State<_ResolutionsMenu> createState() => _ResolutionsMenuState();
+  State<UUResolutionsMenu> createState() => UUResolutionsMenuState();
 }
 
 const double _kCustomResolutionEditingWidth = 42;
 const _kCustomResolutionValue = 'custom';
 
-class _ResolutionsMenuState extends State<_ResolutionsMenu> {
+class UUResolutionsMenuState extends State<UUResolutionsMenu> {
   String _groupValue = '';
   Resolution? _localResolution;
 
@@ -2577,10 +2606,10 @@ class _ResolutionsMenuState extends State<_ResolutionsMenu> {
   }
 }
 
-class _KeyboardMenu extends StatelessWidget {
+class UUKeyboardMenu extends StatelessWidget {
   final String id;
   final FFI ffi;
-  _KeyboardMenu({
+  UUKeyboardMenu({
     Key? key,
     required this.id,
     required this.ffi,
@@ -2588,10 +2617,7 @@ class _KeyboardMenu extends StatelessWidget {
 
   PeerInfo get pi => ffi.ffiModel.pi;
 
-  @override
-  Widget build(BuildContext context) {
-    var ffiModel = Provider.of<FfiModel>(context);
-    if (!ffiModel.keyboard) return Offstage();
+  List<Widget> buildMenuItems() {
     toolbarToggles() {
       final toggles = toolbarKeyboardToggles(ffi)
           .map((e) => CkbMenuButton(
@@ -2606,26 +2632,34 @@ class _KeyboardMenu extends StatelessWidget {
       return toggles;
     }
 
+    return [
+      keyboardMode(),
+      localKeyboardType(),
+      inputSource(),
+      Divider(),
+      viewMode(),
+      if ([kPeerPlatformWindows, kPeerPlatformMacOS, kPeerPlatformLinux]
+          .contains(pi.platform))
+        showMyCursor(),
+      Divider(),
+      ...toolbarToggles(),
+      ...mouseSpeed(),
+      ...mobileActions(),
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    var ffiModel = Provider.of<FfiModel>(context);
+    if (!ffiModel.keyboard) return Offstage();
+
     return _IconSubmenuButton(
         tooltip: 'Keyboard Settings',
         svg: "assets/keyboard_mouse.svg",
         ffi: ffi,
         color: _ToolbarTheme.blueColor,
         hoverColor: _ToolbarTheme.hoverBlueColor,
-        menuChildrenGetter: (_) => [
-              keyboardMode(),
-              localKeyboardType(),
-              inputSource(),
-              Divider(),
-              viewMode(),
-              if ([kPeerPlatformWindows, kPeerPlatformMacOS, kPeerPlatformLinux]
-                  .contains(pi.platform))
-                showMyCursor(),
-              Divider(),
-              ...toolbarToggles(),
-              ...mouseSpeed(),
-              ...mobileActions(),
-            ]);
+        menuChildrenGetter: (_) => buildMenuItems());
   }
 
   mouseSpeed() {
@@ -3013,7 +3047,8 @@ class _RecordMenu extends StatelessWidget {
     var ffi = Provider.of<FfiModel>(context);
     var recordingModel = Provider.of<RecordingModel>(context);
     final hideRecordingButton =
-        bind.mainGetLocalOption(key: kOptionHideRecordingButton) == 'Y';
+        bind.mainGetLocalOption(key: kOptionHideRecordingButton) == 'Y' ||
+            UUAccountFlags.hideRecord;
     final visible = !hideRecordingButton &&
         (recordingModel.start || ffi.permissions['recording'] != false);
     if (!visible) return Offstage();

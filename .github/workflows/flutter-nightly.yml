@@ -1,5 +1,5 @@
 name: Flutter Nightly Build
-# build-trigger: 2026-12-18 16:45 (画质档对齐UU 流畅/高清/超清；清理中继文案；默认适应窗口；新增独立帧率选项)
+# build-trigger: 2026-12-18 18:10 (UU会话顶栏+控制中心；WOL远程开机；按账号录屏截屏开关；端口映射四步向导；隐私增强卡片)
 
 on:
   schedule:
