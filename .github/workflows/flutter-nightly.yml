@@ -1,5 +1,5 @@
 name: Flutter Nightly Build
-# build-trigger: 2026-12-18 03:36 (主页在线状态轮询；出厂 key 已切新公钥)
+# build-trigger: 2026-12-18 15:12 (主页直接回填在线状态；设备详情离线也可手动重连)
 
 on:
   schedule:

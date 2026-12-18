@@ -681,6 +681,15 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     // 启动时触发这次加载，导致列表永远是空的（显示「暂无最近设备」）。
     // 这里在首页初始化时主动拉一次；连上设备后 Rust 侧会自己再推一次。
     bind.mainLoadRecentPeers();
+    // uistyle: 在线状态回填（双保险）。原版链路是 Rust 推 callback_query_onlines
+    // → Peers 模型 _updateOnlineState 改 peers[i].online 并 notifyListeners；
+    // 但 UU 主页左栏显示的是地址簿 currentAbPeers，其引用/刷新时机与 Peers 模型
+    // 不一定同步（实测两端一直显示离线）。这里在主页直接接同一事件，把结果写到
+    // 地址簿与最近设备的 Peer 对象上并 setState，左栏与右栏详情立即重绘。
+    platformFFI.registerEventHandler(
+        _cbQueryOnlines, _onlineHandlerKey, (evt) async {
+      _applyOnlines(evt);
+    });
     // uistyle: 地址簿（服务端设备清单）每次拉到新数据都会从 Rust 侧推一次
     // LoadEvent.addressBook，abModel.peersModel 收到后 notifyListeners；
     // 这里跟着重建一次左栏，让「登录后看到全账号设备」立刻生效。
@@ -700,10 +709,10 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       // 显示「离线」，右栏连「进入桌面」都被藏掉。这里每 3 秒向 hbbs 21115 查一次
       // 当前列表的在线状态，结果经 callback_query_onlines 回填到对应 Peers 模型。
       if (++_onlineQueryTick % 3 == 0) {
-        final ids = _leftPeers(gFFI.recentPeersModel)
-            .map((e) => e.id)
-            .where((id) => id.isNotEmpty)
-            .toList(growable: false);
+        final ids = <String>{
+          ..._leftPeers(gFFI.recentPeersModel).map((e) => e.id),
+          ...gFFI.recentPeersModel.peers.map((e) => e.id),
+        }.where((id) => id.isNotEmpty).toList(growable: false);
         if (ids.isNotEmpty) {
           bind.queryOnlines(ids: ids);
         }
@@ -881,8 +890,41 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     if (mounted) setState(() {});
   }
 
+  // uistyle: 主页自己消费在线状态查询结果（见 initState 注释）。
+  static const _cbQueryOnlines = 'callback_query_onlines';
+  static const _onlineHandlerKey = 'desktop_home_page';
+
+  void _applyOnlines(Map<String, dynamic> evt) {
+    final onSet = (evt['onlines'] ?? '').toString().split(',').toSet();
+    final offSet = (evt['offlines'] ?? '').toString().split(',').toSet();
+    if (onSet.isEmpty && offSet.isEmpty) return;
+    var changed = false;
+    for (final list in <List<Peer>>[
+      gFFI.abModel.currentAbPeers,
+      gFFI.recentPeersModel.peers,
+    ]) {
+      for (final p in list) {
+        if (onSet.contains(p.id)) {
+          if (!p.online) {
+            p.online = true;
+            changed = true;
+          }
+        } else if (offSet.contains(p.id)) {
+          if (p.online) {
+            p.online = false;
+            changed = true;
+          }
+        }
+      }
+    }
+    if (changed) {
+      if (mounted) setState(() {});
+    }
+  }
+
   @override
   void dispose() {
+    platformFFI.unregisterEventHandler(_cbQueryOnlines, _onlineHandlerKey);
     _uniLinksSubscription?.cancel();
     Get.delete<RxBool>(tag: 'stop-service');
     _updateTimer?.cancel();

@@ -22,7 +22,6 @@ import '../../models/platform_model.dart';
 import '../../desktop/widgets/material_mod_popup_menu.dart' as mod_menu;
 import '../../desktop/widgets/uu_all_devices.dart';
 import '../../desktop/widgets/uu_kit.dart';
-import '../widgets/uu_assist_local_card.dart';
 
 class OnlineStatusWidget extends StatefulWidget {
   const OnlineStatusWidget({Key? key, this.onSvcStatusChanged})
@@ -40,7 +39,7 @@ class _OnlineStatusWidgetState extends State<OnlineStatusWidget> {
   final _svcIsUsingPublicServer = true.obs;
   Timer? _updateTimer;
 
-  double get em => 12.5;
+  double get em => 14.0;
   double? get height => bind.isIncomingOnly() ? null : em * 3;
 
   void onUsePublicServerGuide() {
@@ -212,7 +211,7 @@ class _ConnectionPageState extends State<ConnectionPage>
 
   final RxBool _idInputFocused = false.obs;
   final FocusNode _idFocusNode = FocusNode();
-  final TextEditingController fieldTextEditingController = TextEditingController();
+  final TextEditingController _idEditingController = TextEditingController();
 
   String selectedConnectionType = 'Connect';
 
@@ -230,7 +229,17 @@ class _ConnectionPageState extends State<ConnectionPage>
     super.initState();
     _allPeersLoader.init(setState);
     _idFocusNode.addListener(onFocusChanged);
-    Get.put<TextEditingController>(fieldTextEditingController);
+    if (_idController.text.isEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        final lastRemoteId = await bind.mainGetLastRemoteId();
+        if (lastRemoteId != _idController.id) {
+          setState(() {
+            _idController.id = lastRemoteId;
+          });
+        }
+      });
+    }
+    Get.put<TextEditingController>(_idEditingController);
     Get.put<IDTextEditingController>(_idController);
     windowManager.addListener(this);
   }
@@ -242,7 +251,7 @@ class _ConnectionPageState extends State<ConnectionPage>
     _allPeersLoader.clear();
     _idFocusNode.removeListener(onFocusChanged);
     _idFocusNode.dispose();
-    fieldTextEditingController.dispose();
+    _idEditingController.dispose();
     if (Get.isRegistered<IDTextEditingController>()) {
       Get.delete<IDTextEditingController>();
     }
@@ -293,9 +302,9 @@ class _ConnectionPageState extends State<ConnectionPage>
         _allPeersLoader.getAllPeers();
       }
 
-      final textLength = fieldTextEditingController.value.text.length;
+      final textLength = _idEditingController.value.text.length;
       // Select all to facilitate removing text, just following the behavior of address input of chrome.
-      fieldTextEditingController.selection =
+      _idEditingController.selection =
           TextSelection(baseOffset: 0, extentOffset: textLength);
     }
   }
@@ -330,66 +339,34 @@ class _ConnectionPageState extends State<ConnectionPage>
           ],
         );
       }
-      // uistyle: 「开始协助」态 —— 照 UU「远程协助」页（2026-12-16 截图）：
-      //   顶部灰色页头「远程协助」+ 本设备卡 + 远控伙伴设备卡，不再铺最近设备列表。
-      // uistyle 2026-12-16 晚: 用户定「不用做成 UU 的 915×675，等比缩小即可」。
-      // 这一页按 UU 实测设计稿(右栏 682 宽)布局，再整体按右栏实际宽度等比缩放：
-      // 间距/字号/左右留白都跟着缩，不再出现固定字号的卡片在窄窗口里挤成一团。
-      return LayoutBuilder(builder: (context, constraints) {
-        const double designWidth = 682.0;
-        final double s =
-            constraints.maxWidth.isFinite ? constraints.maxWidth / designWidth : 1.0;
-        final double designHeight = constraints.maxHeight.isFinite
-            ? constraints.maxHeight / s
-            : 675.0;
-        return ClipRect(
-          child: OverflowBox(
-            alignment: Alignment.topLeft,
-            minWidth: designWidth,
-            maxWidth: designWidth,
-            minHeight: designHeight,
-            maxHeight: designHeight,
-            child: Transform.scale(
-              scale: s,
-              alignment: Alignment.topLeft,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Container(
-                    height: 50,
-                    alignment: Alignment.centerLeft,
-                    padding: const EdgeInsets.symmetric(horizontal: 40),
-                    decoration: const BoxDecoration(
-                      color: Color(0xFFEBEAED),
-                      border: Border(
-                          bottom:
-                              BorderSide(color: Color(0xFFD9D9D9), width: 1)),
-                    ),
-                    child: const Text('远程协助',
-                        style: TextStyle(
-                            fontSize: 15.5,
-                            fontWeight: FontWeight.w600,
-                            color: Color(0xFF1A1A1A))),
-                  ),
-                  Expanded(
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(40, 26, 41, 24),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          const UUAssistLocalCard(),
-                          const SizedBox(height: 20),
-                          _buildRemoteIDTextField(context),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+      // uistyle: 「开始协助」态 —— 与「全部设备」共用同一套标题位置与留白。
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const UUContentPadding(
+            child: Padding(
+              padding: EdgeInsets.only(top: 18),
+              child: UUPageTitle('开始协助'),
             ),
           ),
-        );
-      });
+          Expanded(
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 14),
+                  child: UUContentPadding(
+                    child: _buildRemoteIDTextField(context),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Expanded(child: PeerTabPage()),
+              ],
+            ),
+          ),
+          if (!isOutgoingOnly) const Divider(height: 1),
+          if (!isOutgoingOnly) OnlineStatusWidget()
+        ],
+      );
     });
   }
 
@@ -443,122 +420,342 @@ class _ConnectionPageState extends State<ConnectionPage>
     );
   }
 
-  /// uistyle 2026-12-16: 「远控伙伴设备」卡 —— 照 UU 远程协助页：
-  /// 标题 + 说明 + 分割线 + 「伙伴的设备 ID」输入框 + 连接按钮（空时灰态）。
+  /// UI for the remote ID TextField.
+  /// Search for a peer.
   Widget _buildRemoteIDTextField(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 25),
+    // uistyle 2026-12-14: 原来这里是「白卡 + 大阴影 + 22 号标题」，和首页的
+    // 浅灰卡、14.5 号正文完全两套。改成与首页卡片同一套：UU.fill 底、1px 描边、
+    // 圆角 10、标题 14.5/500，输入框 15 号带描边，按钮 36 高主色蓝。
+    var w = Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
       decoration: BoxDecoration(
-        color: const Color(0xFFFAFAFA),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFFEBEBEB)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text('远控伙伴设备',
-              style: TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w700,
-                  height: 1.2,
-                  color: Color(0xFF191919))),
-          const SizedBox(height: 7.5),
-          const Text('通过其他设备的【设备 ID】及【设备验证码】启动远程控制',
-              style: TextStyle(fontSize: 12.5, color: Color(0xFF7A7A7A))),
-          const SizedBox(height: 12),
-          const Divider(height: 1, thickness: 1, color: Color(0xFFE8E8E8)),
-          const SizedBox(height: 26),
-          const Text('伙伴的设备 ID',
-              style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w500,
-                  color: Color(0xFF191919))),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              SizedBox(
-                width: 180,
-                height: 30,
-                child: TextField(
-                  controller: fieldTextEditingController,
+          color: UU.fill(context),
+          borderRadius: const BorderRadius.all(Radius.circular(10)),
+          border: Border.all(color: UU.border(context))),
+      child: Ink(
+        child: Column(
+          children: [
+            Row(
+              children: [
+                Text('控制远程桌面',
+                    style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w500,
+                        color: UU.fg(context))),
+                const SizedBox(width: 4),
+                Tooltip(
+                  waitDuration: const Duration(milliseconds: 300),
+                  message: translate('id_input_tip'),
+                  child: Icon(Icons.help_outline_outlined,
+                      size: 14, color: UU.fg3(context)),
+                ),
+              ],
+            ).marginOnly(bottom: 12),
+            Row(
+              children: [
+                Expanded(
+                    child: RawAutocomplete<Peer>(
+                  optionsBuilder: (TextEditingValue textEditingValue) {
+                    if (textEditingValue.text == '') {
+                      _autocompleteOpts = const Iterable<Peer>.empty();
+                    } else if (_allPeersLoader.peers.isEmpty &&
+                        !_allPeersLoader.isPeersLoaded) {
+                      Peer emptyPeer = Peer(
+                        id: '',
+                        username: '',
+                        hostname: '',
+                        alias: '',
+                        platform: '',
+                        tags: [],
+                        hash: '',
+                        password: '',
+                        forceAlwaysRelay: false,
+                        rdpPort: '',
+                        rdpUsername: '',
+                        loginName: '',
+                        device_group_name: '',
+                        note: '',
+                      );
+                      _autocompleteOpts = [emptyPeer];
+                    } else {
+                      String textWithoutSpaces =
+                          textEditingValue.text.replaceAll(" ", "");
+                      if (int.tryParse(textWithoutSpaces) != null) {
+                        textEditingValue = TextEditingValue(
+                          text: textWithoutSpaces,
+                          selection: textEditingValue.selection,
+                        );
+                      }
+                      String textToFind = textEditingValue.text.toLowerCase();
+                      _autocompleteOpts = _allPeersLoader.peers
+                          .where((peer) =>
+                              peer.id.toLowerCase().contains(textToFind) ||
+                              peer.username
+                                  .toLowerCase()
+                                  .contains(textToFind) ||
+                              peer.hostname
+                                  .toLowerCase()
+                                  .contains(textToFind) ||
+                              peer.alias.toLowerCase().contains(textToFind))
+                          .toList();
+                      _allPeersLoader.queryOnlines(_autocompleteOpts);
+                    }
+                    return _autocompleteOpts;
+                  },
                   focusNode: _idFocusNode,
-                  autocorrect: false,
-                  enableSuggestions: false,
-                  style: const TextStyle(
-                      fontSize: 13, color: Color(0xFF191919)),
-                  cursorColor: UU.accent,
-                  decoration: InputDecoration(
-                    filled: true,
-                    fillColor: Colors.white,
-                    isDense: true,
-                    contentPadding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                    hintText: '请输入设备 ID',
-                    hintStyle: const TextStyle(
-                        fontSize: 13, color: Color(0xFFB0B0B0)),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(6),
-                      borderSide: const BorderSide(color: Color(0xFFDCDCDC)),
+                  textEditingController: _idEditingController,
+                  fieldViewBuilder: (
+                    BuildContext context,
+                    TextEditingController fieldTextEditingController,
+                    FocusNode fieldFocusNode,
+                    VoidCallback onFieldSubmitted,
+                  ) {
+                    updateTextAndPreserveSelection(
+                        fieldTextEditingController, _idController.text);
+                        return Obx(() => TextField(
+                          autocorrect: false,
+                          enableSuggestions: false,
+                          keyboardType: TextInputType.visiblePassword,
+                          focusNode: fieldFocusNode,
+                          style: TextStyle(
+                            fontSize: 15,
+                            height: 1.3,
+                            color: UU.fg(context),
+                          ),
+                          maxLines: 1,
+                          cursorColor: UU.accent,
+                          decoration: InputDecoration(
+                              filled: true,
+                              fillColor: Theme.of(context).scaffoldBackgroundColor,
+                              counterText: '',
+                              isDense: true,
+                              hintText: _idInputFocused.value
+                                  ? null
+                                  : translate('Enter Remote ID'),
+                              hintStyle: TextStyle(
+                                  fontSize: 15, color: UU.fg3(context)),
+                              contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 12, vertical: 11),
+                              border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                  borderSide:
+                                      BorderSide(color: UU.border(context))),
+                              enabledBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                  borderSide:
+                                      BorderSide(color: UU.border(context))),
+                              focusedBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                  borderSide:
+                                      const BorderSide(color: UU.accent))),
+                          controller: fieldTextEditingController,
+                          inputFormatters: [IDTextInputFormatter()],
+                          onChanged: (v) {
+                            _idController.id = v;
+                          },
+                          onSubmitted: (_) {
+                            onConnect();
+                          },
+                        ).workaroundFreezeLinuxMint());
+                  },
+                  onSelected: (option) {
+                    setState(() {
+                      _idController.id = option.id;
+                      FocusScope.of(context).unfocus();
+                    });
+                  },
+                  optionsViewBuilder: (BuildContext context,
+                      AutocompleteOnSelected<Peer> onSelected,
+                      Iterable<Peer> options) {
+                    options = _autocompleteOpts;
+                    double maxHeight = options.length * 50;
+                    if (options.length == 1) {
+                      maxHeight = 52;
+                    } else if (options.length == 3) {
+                      maxHeight = 146;
+                    } else if (options.length == 4) {
+                      maxHeight = 193;
+                    }
+                    maxHeight = maxHeight.clamp(0, 200);
+
+                    return Align(
+                      alignment: Alignment.topLeft,
+                      child: Container(
+                          decoration: BoxDecoration(
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withOpacity(0.3),
+                                blurRadius: 5,
+                                spreadRadius: 1,
+                              ),
+                            ],
+                          ),
+                          child: ClipRRect(
+                              borderRadius: BorderRadius.circular(5),
+                              child: Material(
+                                elevation: 4,
+                                child: ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                    maxHeight: maxHeight,
+                                    maxWidth: 319,
+                                  ),
+                                  child: _allPeersLoader.peers.isEmpty &&
+                                          !_allPeersLoader.isPeersLoaded
+                                      ? Container(
+                                          height: 80,
+                                          child: Center(
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                            ),
+                                          ))
+                                      : Padding(
+                                          padding:
+                                              const EdgeInsets.only(top: 5),
+                                          child: ListView(
+                                            children: options
+                                                .map((peer) =>
+                                                    AutocompletePeerTile(
+                                                        onSelect: () =>
+                                                            onSelected(peer),
+                                                        peer: peer))
+                                                .toList(),
+                                          ),
+                                        ),
+                                ),
+                              ))),
+                    );
+                  },
+                )),
+              ],
+            ),
+            Padding(
+              padding: const EdgeInsets.only(top: 12.0),
+              child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                SizedBox(
+                  height: 36.0,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: UU.accent,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      minimumSize: const Size(0, 36),
+                      textStyle: const TextStyle(fontSize: 13.5),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8)),
                     ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(6),
-                      borderSide: const BorderSide(color: Color(0xFFDCDCDC)),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(6),
-                      borderSide:
-                          const BorderSide(color: UU.accent, width: 1.2),
+                    onPressed: () {
+                      onConnect();
+                    },
+                    child: Text(translate("Connect")),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  height: 36.0,
+                  width: 36.0,
+                  decoration: BoxDecoration(
+                    border: Border.all(color: UU.border(context)),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Center(
+                    child: StatefulBuilder(
+                      builder: (context, setState) {
+                        var offset = Offset(0, 0);
+                        return Obx(() => InkWell(
+                              child: _menuOpen.value
+                                  ? Transform.rotate(
+                                      angle: pi,
+                                      child: Icon(IconFont.more, size: 16),
+                                    )
+                                  : Icon(IconFont.more, size: 16),
+                              onTapDown: (e) {
+                                offset = e.globalPosition;
+                              },
+                              onTap: () async {
+                                _menuOpen.value = true;
+                                final x = offset.dx;
+                                final y = offset.dy;
+                                await mod_menu
+                                    .showMenu(
+                                  context: context,
+                                  position: RelativeRect.fromLTRB(x, y, x, y),
+                                  items: [
+                                    (
+                                      'Transfer file',
+                                      () => onConnect(isFileTransfer: true)
+                                    ),
+                                    if (!isViewCameraMenuHidden())
+                                      (
+                                        'View camera',
+                                        () => onConnect(isViewCamera: true)
+                                      ),
+                                    if (!isTerminalMenuHidden())
+                                      (
+                                        '${translate('Terminal')} (beta)',
+                                        () => onConnect(isTerminal: true)
+                                      ),
+                                    // `connect` routes this through the
+                                    // desktop path only; the peer card gates
+                                    // it the same way.
+                                    if (isDesktop && !isTcpTunnelingMenuHidden())
+                                      (
+                                        'TCP tunneling',
+                                        () => onConnect(isTcpTunneling: true)
+                                      ),
+                                  ]
+                                      .map<MenuEntryBase<String>>(
+                                          (e) => MenuEntryButton<String>(
+                                            childBuilder: (TextStyle? style) =>
+                                                Text(
+                                              translate(e.$1),
+                                              style: style,
+                                            ),
+                                            proc: () => e.$2(),
+                                            padding: EdgeInsets.symmetric(
+                                                horizontal:
+                                                    kDesktopMenuPadding.left),
+                                            dismissOnClicked: true,
+                                          ))
+                                      .followedBy([
+                                        MenuEntryDivider<String>(),
+                                        _requestApprovalMenu(context),
+                                      ])
+                                      .map((e) => e.build(
+                                          context,
+                                          const MenuConfig(
+                                              commonColor: CustomPopupMenuTheme
+                                                  .commonColor,
+                                              height:
+                                                  CustomPopupMenuTheme.height,
+                                              dividerHeight:
+                                                  CustomPopupMenuTheme
+                                                      .dividerHeight)))
+                                      .expand((i) => i)
+                                      .toList(),
+                                  elevation: 8,
+                                )
+                                    .then((_) {
+                                  _menuOpen.value = false;
+                                });
+                              },
+                            ));
+                      },
                     ),
                   ),
-                  inputFormatters: [IDTextInputFormatter()],
-                  onChanged: (v) {
-                    _idController.id = v;
-                  },
-                  onSubmitted: (_) {
-                    if (fieldTextEditingController.text.trim().isNotEmpty) {
-                      onConnect();
-                    }
-                  },
                 ),
-              ),
-              const SizedBox(width: 40),
-              ValueListenableBuilder<TextEditingValue>(
-                valueListenable: fieldTextEditingController,
-                builder: (context, value, _) {
-                  final enabled = value.text.trim().isNotEmpty;
-                  return SizedBox(
-                    width: 82,
-                    height: 30,
-                    child: ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor:
-                            enabled ? UU.accent : const Color(0xFFEFEFEF),
-                        foregroundColor:
-                            enabled ? Colors.white : const Color(0xFFB0B0B0),
-                        disabledBackgroundColor: const Color(0xFFEFEFEF),
-                        disabledForegroundColor: const Color(0xFFB0B0B0),
-                        elevation: 0,
-                        padding: EdgeInsets.zero,
-                        minimumSize: const Size(82, 30),
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        textStyle: const TextStyle(
-                            fontSize: 13, fontWeight: FontWeight.w500),
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(6)),
-                      ),
-                      onPressed: enabled ? () => onConnect() : null,
-                      child: const Text('连接'),
-                    ),
-                  );
-                },
-              ),
-            ],
-          ),
-        ],
+              ]),
+            ),
+          ],
+        ),
       ),
     );
+    return Container(
+        constraints: const BoxConstraints(maxWidth: 600), child: w);
   }
 }
+
 
 /// uistyle: 右侧设备详情面板。
 /// 布局照 UU：设备名 + 在线状态 / 设备 ID / 连接方式 / 验证密码 / 进入桌面。
@@ -581,16 +778,6 @@ class _DeviceDetailPaneState extends State<_DeviceDetailPane> {
     if (p.alias.isNotEmpty) return p.alias;
     if (p.hostname.isNotEmpty) return p.hostname;
     return p.id;
-  }
-
-  IconData get _icon {
-    final p = widget.peer.platform.toLowerCase();
-    if (p.contains('windows')) return Icons.desktop_windows;
-    if (p.contains('mac') || p.contains('osx')) return Icons.laptop_mac;
-    if (p.contains('linux')) return Icons.computer;
-    if (p.contains('android')) return Icons.smartphone;
-    if (p.contains('ios')) return Icons.phone_iphone;
-    return Icons.devices;
   }
 
   void _connectDesktop() =>
@@ -773,57 +960,55 @@ class _DeviceDetailPaneState extends State<_DeviceDetailPane> {
                               child: ColoredBox(color: Color(0x4D000000)),
                             ),
                           ),
-                        if (online)
-                          Center(
-                            child: InkWell(
-                              onTap: _connectDesktop,
-                              borderRadius: BorderRadius.circular(8),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 14, vertical: 8),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(
-                                      '进入桌面',
-                                      style: TextStyle(
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.w500,
-                                        color: Colors.white,
-                                        shadows: [
-                                          Shadow(
-                                              color: Colors.black
-                                                  .withOpacity(0.35),
-                                              blurRadius: 10),
-                                        ],
+                        // uistyle: 无论在线与否都保留可点的发起入口。
+                        // 之前整块被 if (online) 藏掉，在线状态一旦误判（或会话
+                        // 误触关闭后状态未刷新）就没有任何手动重新连接的按钮。
+                        Center(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              InkWell(
+                                onTap: _connectDesktop,
+                                borderRadius: BorderRadius.circular(8),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 14, vertical: 8),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        online ? '进入桌面' : '重新连接',
+                                        style: TextStyle(
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.w500,
+                                          color: Colors.white,
+                                          shadows: [
+                                            Shadow(
+                                                color: Colors.black
+                                                    .withOpacity(0.35),
+                                                blurRadius: 10),
+                                          ],
+                                        ),
                                       ),
-                                    ),
-                                    const SizedBox(width: 7),
-                                    Icon(Icons.arrow_forward,
-                                        size: 16, color: Colors.white),
-                                  ],
+                                      const SizedBox(width: 7),
+                                      Icon(Icons.arrow_forward,
+                                          size: 16, color: Colors.white),
+                                    ],
+                                  ),
                                 ),
                               ),
-                            ),
-                          )
-                        else
-                          Center(
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(_icon,
-                                    size: 32,
-                                    color: Colors.white.withOpacity(0.6)),
-                                const SizedBox(height: 8),
+                              if (!online) ...[
+                                const SizedBox(height: 4),
                                 Text(
-                                  '设备离线，无法发起连接',
+                                  '当前显示离线，点击仍可尝试连接',
                                   style: TextStyle(
-                                      fontSize: 12.5,
+                                      fontSize: 11.5,
                                       color: Colors.white.withOpacity(0.75)),
                                 ),
                               ],
-                            ),
+                            ],
                           ),
+                        ),
                       ],
                     ),
                   ),
@@ -840,14 +1025,15 @@ class _DeviceDetailPaneState extends State<_DeviceDetailPane> {
                     children: [
                       // uistyle: 只保留四项（终端、关机按产品决定不做），
                       // 右侧不再放「更多」格子 —— 弹层一并砍掉。
+                      // 四项始终可点：在线状态误判时也能手动发起。
                       barItem(Icons.folder_outlined, '文件传输',
-                          online ? () => _connectMode(file: true) : null),
+                          () => _connectMode(file: true)),
                       barItem(Icons.play_circle_outline, '观看模式',
-                          online ? _connectViewOnly : null),
+                          _connectViewOnly),
                       barItem(Icons.settings_ethernet, '端口映射',
-                          online ? () => _connectMode(tunnel: true) : null),
+                          () => _connectMode(tunnel: true)),
                       barItem(Icons.restart_alt_rounded, '重启',
-                          online ? _confirmRestart : null,
+                          _confirmRestart,
                           divider: false),
                     ],
                   ),
