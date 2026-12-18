@@ -1,5 +1,5 @@
 name: Flutter Nightly Build
-# build-trigger: 2026-12-18 18:10 (UU会话顶栏+控制中心；WOL远程开机；按账号录屏截屏开关；端口映射四步向导；隐私增强卡片)
+# build-trigger: 2026-12-18 18:20 (修复 UU 工具栏缺失 dialog.dart 导入导致的编译失败)
 
 on:
   schedule:
