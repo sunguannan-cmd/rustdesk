@@ -1,5 +1,5 @@
 name: Flutter Nightly Build
-# build-trigger: 2026-12-20 00:09 (arm 32 次重跑排队被取消，再提交新一轮抢 aarch64 dmg)
+# build-trigger: 2026-12-20 01:05 (macos-14 下线不支持，arm 改回 macos-15 重新构建)
 
 on:
   schedule:

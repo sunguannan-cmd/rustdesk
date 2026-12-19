@@ -994,9 +994,10 @@ jobs:
         job:
           - {
               target: aarch64-apple-darwin,
-              # uistyle 2026-12-19: macos-15 ARM runner 连续排队15min后被 GitHub 取消，
-              # 换同为 arm64 的 macos-14（队列更空）以拿到 aarch64 dmg。
-              os: macos-14,
+              # uistyle 2026-12-20: macos-14 已被 GitHub 下线（configuration
+              # 'macos-14-arm64-us-default' is not supported，job 1 秒即 cancelled），
+              # 改回受支持的 macos-15（arm64）；排队满 15 分钟被撤属常态，重跑等待分机。
+              os: macos-15,
               # extra-build-args: "--disable-flutter-texture-render", # disable this for mac, because we see a lot of users reporting flickering both on arm and x64, and we can not confirm if texture rendering has better performance if htere is no vram, https://github.com/rustdesk/rustdesk/issues/6296
               extra-build-args: "--screencapturekit",
               extra-cargo-features: ",screencapturekit",
