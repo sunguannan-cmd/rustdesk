@@ -1,5 +1,5 @@
 name: Flutter Nightly Build
-# build-trigger: 2026-12-19 00:20 (arm64 runner 改 macos-14，解决 macos-15 排队被取消)
+# build-trigger: 2026-12-19 15:50 (fix: 在线状态查询纳入地址簿设备，修复 iMac 端显示 mini 离线)
 
 on:
   schedule:
