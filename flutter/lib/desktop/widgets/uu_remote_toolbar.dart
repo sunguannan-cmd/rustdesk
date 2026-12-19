@@ -87,7 +87,7 @@ class _UURemoteTopBarState extends State<UURemoteTopBar> {
 
   @override
   void dispose() {
-    _fullscreenWorker?.close();
+    _fullscreenWorker?.dispose();
     final hadOverlay = _overlay != null;
     _overlay?.remove();
     _overlay = null;
@@ -711,37 +711,27 @@ class _PanelCard extends StatelessWidget {
               // RadioMenuButton 会用 MenuButtonTheme 的默认 textStyle（约 16px），
               // 不受外层 DefaultTextStyle 影响，导致和自绘菜单项大小不一。这里
               // 显式把 MenuButtonTheme 也压到 13px，视觉上和其余行保持一致。
-              child: MenuTheme(
-                data: MenuThemeData(
-                  textStyle: const TextStyle(
+              child: MenuButtonTheme(
+                data: MenuButtonThemeData(
+                  style: ButtonStyle(
+                    textStyle: MaterialStatePropertyAll<TextStyle>(
+                      TextStyle(
+                        color: _uuInk,
+                        fontSize: 13,
+                        fontWeight: FontWeight.normal,
+                        height: 1.2,
+                      ),
+                    ),
+                  ),
+                ),
+                child: DefaultTextStyle(
+                  style: const TextStyle(
                     color: _uuInk,
                     fontSize: 13,
                     fontWeight: FontWeight.normal,
                     height: 1.2,
                   ),
-                ),
-                child: MenuButtonTheme(
-                  data: MenuButtonThemeData(
-                    style: ButtonStyle(
-                      textStyle: MaterialStatePropertyAll<TextStyle>(
-                        TextStyle(
-                          color: _uuInk,
-                          fontSize: 13,
-                          fontWeight: FontWeight.normal,
-                          height: 1.2,
-                        ),
-                      ),
-                    ),
-                  ),
-                  child: DefaultTextStyle(
-                    style: const TextStyle(
-                      color: _uuInk,
-                      fontSize: 13,
-                      fontWeight: FontWeight.normal,
-                      height: 1.2,
-                    ),
-                    child: child,
-                  ),
+                  child: child,
                 ),
               ),
             ),
