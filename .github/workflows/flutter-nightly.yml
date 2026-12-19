@@ -1,5 +1,5 @@
 name: Flutter Nightly Build
-# build-trigger: 2026-12-19 18:46 (UU 展示深度对齐第二批：控制中心精简/顶栏麦克风/自动匹配分辨率/设备信息卡/恒亮)
+# build-trigger: 2026-12-19 19:50 (修复重跑：Worker.close→dispose、删除无效 MenuThemeData.textStyle；Dart Analyze 已通过)
 
 on:
   schedule:
