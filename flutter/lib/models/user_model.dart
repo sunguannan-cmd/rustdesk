@@ -165,6 +165,28 @@ class UserModel {
       gFFI.abModel.pullAb(force: ForcePullAb.listAndCurrent, quiet: false),
       gFFI.groupModel.pull()
     ]);
+    // uistyle: 同账号设备首次连接免密。
+    // 被控端登录后，把自己的密码 h1 写进账号个人地址簿里「自己这台设备」的
+    // 记录。这样同账号下的控制端第一次连过来时，就能从地址簿带出密码直接
+    // 登录，不必再手输一次（对齐“登录即互信”的展示预期）。
+    // 失败不影响主流程，仅记日志：这是体验增强，不是登录的必要条件。
+    unawaited(_ensureSelfHashInAb());
+  }
+
+  static Future<void> _ensureSelfHashInAb() async {
+    try {
+      final token = bind.mainGetLocalOption(key: 'access_token');
+      if (token.isEmpty) return;
+      final h1 = await bind.mainGetSelfPasswordH1();
+      if (h1.isEmpty) return;
+      final myId = await bind.mainGetMyId();
+      if (myId.isEmpty) return;
+      // personal 地址簿里要有「自己」这条记录才能写进去；服务端会把本机
+      // 登录时登记的设备同步到地址簿，所以这里一般都能命中。
+      await gFFI.abModel.changePersonalHashPassword(myId, h1);
+    } catch (e) {
+      debugPrint('ensureSelfHashInAb failed: $e');
+    }
   }
 
   Future<void> logOut({String? apiServer}) async {

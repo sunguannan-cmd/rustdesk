@@ -632,15 +632,19 @@ impl FlutterHandler {
     fn make_displays_msg(displays: &Vec<DisplayInfo>) -> String {
         let mut msg_vec = Vec::new();
         for ref d in displays.iter() {
-            let mut h: HashMap<&str, i32> = Default::default();
-            h.insert("x", d.x);
-            h.insert("y", d.y);
-            h.insert("width", d.width);
-            h.insert("height", d.height);
-            h.insert("cursor_embedded", if d.cursor_embedded { 1 } else { 0 });
+            let mut h: HashMap<&str, serde_json::Value> = Default::default();
+            h.insert("name", json!(&d.name));
+            h.insert("x", json!(d.x));
+            h.insert("y", json!(d.y));
+            h.insert("width", json!(d.width));
+            h.insert("height", json!(d.height));
+            h.insert(
+                "cursor_embedded",
+                json!(if d.cursor_embedded { 1 } else { 0 }),
+            );
             if let Some(original_resolution) = d.original_resolution.as_ref() {
-                h.insert("original_width", original_resolution.width);
-                h.insert("original_height", original_resolution.height);
+                h.insert("original_width", json!(original_resolution.width));
+                h.insert("original_height", json!(original_resolution.height));
             }
             // Don't convert scale (x 100) to i32 directly.
             // (d.scale * 100.0f64) as i32 may produces inaccuracies.
@@ -651,12 +655,12 @@ impl FlutterHandler {
             // - Scale factor: 150%
             // Passing physical dimensions and scale factor prevents accurate logical resolution calculation
             // since 2560/1.5 = 1706.666... (rounded to 1706.67) and 1600/1.5 = 1066.666... (rounded to 1066.67)
-            // h.insert("scale", (d.scale * 100.0f64) as i32);
+            // h.insert("scale", json!((d.scale * 100.0f64) as i32));
 
             // Send scaled_width for accurate logical scale calculation.
             if d.scale > 0.0 {
                 let scaled_width = (d.width as f64 / d.scale).round() as i32;
-                h.insert("scaled_width", scaled_width);
+                h.insert("scaled_width", json!(scaled_width));
             }
             msg_vec.push(h);
         }

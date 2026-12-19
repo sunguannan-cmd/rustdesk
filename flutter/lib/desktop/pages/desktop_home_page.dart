@@ -1228,17 +1228,16 @@ class _UUWindowActions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dark = UU.isDark(context);
+    // 恒亮：本项目不做深色模式，右上胶囊固定白底（与会话顶栏一致）。
     return Material(
       color: Colors.transparent,
       child: Container(
         height: 44,
         padding: const EdgeInsets.symmetric(horizontal: 6),
         decoration: BoxDecoration(
-          color: dark ? const Color(0xFF2A2A2E) : Colors.white,
+          color: Colors.white,
           borderRadius: BorderRadius.circular(22),
-          border: Border.all(
-              color: UU.fg(context).withOpacity(dark ? 0.10 : 0.06)),
+          border: Border.all(color: UU.fg(context).withOpacity(0.06)),
         ),
         child: Row(
           children: [

@@ -624,6 +624,9 @@ class _PrivilegeBoard extends StatefulWidget {
 
 class _PrivilegeBoardState extends State<_PrivilegeBoard> {
   late final client = widget.client;
+  // uistyle: 对照网易 UU，被控端默认只显示简洁状态条，权限开关收进次级面板，
+  // 点「权限设置」才展开，减少连接时的视觉干扰。
+  bool _permExpanded = false;
   Widget buildPermissionIcon(bool enabled, IconData iconData,
       Function(bool)? onTap, String tooltipText,
       {required bool canModify}) {
@@ -659,8 +662,7 @@ class _PrivilegeBoardState extends State<_PrivilegeBoard> {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
+  Widget _buildFullBoard(BuildContext context) {
     final crossAxisCount = 4;
     final spacing = 10.0;
     final canModifyPermission =
@@ -858,6 +860,68 @@ class _PrivilegeBoardState extends State<_PrivilegeBoard> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_permExpanded) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _buildFullBoard(context),
+          GestureDetector(
+            onTap: () => setState(() => _permExpanded = false),
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.expand_less, size: 14, color: Colors.white70),
+                  const SizedBox(width: 4),
+                  Text(
+                    translate('Permissions'),
+                    style: const TextStyle(fontSize: 12, color: Colors.white70),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+    return GestureDetector(
+      onTap: () => setState(() => _permExpanded = true),
+      child: Container(
+        width: double.infinity,
+        margin: const EdgeInsets.all(5.0),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(10.0),
+          color: Theme.of(context).colorScheme.background,
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.2),
+              spreadRadius: 1,
+              blurRadius: 1,
+              offset: const Offset(0, 1.5),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.tune, size: 15, color: Colors.white70),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                translate('Permissions'),
+                style: const TextStyle(fontSize: 13, color: Colors.white),
+              ),
+            ),
+            const Icon(Icons.expand_more, size: 14, color: Colors.white70),
+          ],
+        ),
       ),
     );
   }

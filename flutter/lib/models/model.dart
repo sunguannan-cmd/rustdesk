@@ -126,6 +126,7 @@ class FfiModel with ChangeNotifier {
   bool _androidDocumentPickerInterruptedConnection = false;
   bool _viewOnly = false;
   bool _showMyCursor = false;
+  bool _autoResolutionApplied = false;
   WeakReference<FFI> parent;
   late final SessionID sessionId;
 
@@ -258,6 +259,7 @@ class FfiModel with ChangeNotifier {
     _timer = null;
     _androidDocumentPickerActive = false;
     _androidDocumentPickerInterruptedConnection = false;
+    _autoResolutionApplied = false;
     resetRestartReconnectState();
     clearPermissions();
     waitForImageTimer?.cancel();
@@ -1192,13 +1194,46 @@ class FfiModel with ChangeNotifier {
     if (waitForFirstImage.isFalse) return;
     // A second show under the same tag would orphan the first overlay: no dismiss can reach it.
     clearWaitingForImage(dialogManager, sessionId);
+    // uistyle: 对照网易 UU，连接过程不弹"已连接，等待画面传输"的打断式对话框，
+    // 改成一个居中的轻量过渡（小转圈 + 淡字），首帧到达时由 clearWaitingForImage
+    // 按同一 tag 移除。保留一个极淡的"取消连接"文字入口，供画面迟迟不来时手动退出。
     dialogManager.show(
       (setState, close, context) => CustomAlertDialog(
           title: null,
-          content: SelectionArea(child: msgboxContent(type, title, text)),
-          actions: [
-            dialogButton("Cancel", onPressed: onClose, isOutline: true)
-          ],
+          contentPadding: 0,
+          contentBoxConstraints: const BoxConstraints(maxWidth: 220),
+          content: SizedBox(
+            width: 220,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SizedBox(
+                  width: 22,
+                  height: 22,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  translate('Connecting...'),
+                  style: const TextStyle(
+                    fontSize: 13,
+                    color: Color(0xFF9AA1AD),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                GestureDetector(
+                  onTap: onClose,
+                  child: Text(
+                    translate('Cancel'),
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: Color(0xFF9AA1AD),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
           onCancel: onClose),
       tag: '$sessionId-waiting-for-image',
     );
@@ -1503,6 +1538,9 @@ class FfiModel with ChangeNotifier {
 
     if (!isCache) {
       tryUseAllMyDisplaysForTheRemoteSession(peerId);
+      if (connType == ConnType.defaultConn && !isMobile && !isWeb) {
+        scheduleAutoFitResolution();
+      }
     }
   }
 
@@ -1589,6 +1627,92 @@ class FfiModel with ChangeNotifier {
     }
   }
 
+  /// UU-style "connect and fit": once the peer info (including supported
+  /// resolutions) arrives, pick the resolution closest to the local main
+  /// display and ask the controlled side to switch to it.
+  ///
+  /// Conservative by design: desktop default session only, keyboard permission
+  /// required, local opt-out respected, and never called for cached peer data.
+  void scheduleAutoFitResolution() {
+    if (_autoResolutionApplied) return;
+    Timer(const Duration(milliseconds: 500), () async {
+      final ffi = parent.target;
+      if (ffi == null || ffi.closed) return;
+      if (ffi.connType != ConnType.defaultConn) return;
+      if (isMobile || isWeb) return;
+      if (!keyboard) return;
+      if (bind.mainGetLocalOption(key: kOptionAutoFitResolutionOnConnect) ==
+          'N') {
+        return;
+      }
+      final displayIdx = _pi.currentDisplay;
+      if (displayIdx < 0 || displayIdx >= _pi.displays.length) return;
+      final curDisplay = _pi.displays[displayIdx];
+      final isVirtual = curDisplay.isVirtualDisplayResolution;
+      if (_pi.resolutions.isEmpty && !isVirtual) return;
+
+      final local = _localMainResolution();
+      if (local == null) return;
+      final target = isVirtual ? local : _pickAutoFitResolution(local);
+      if (target == null) return;
+
+      final scale = curDisplay.scale > 0 ? curDisplay.scale : 1.0;
+      final curW = (curDisplay.width / scale).round();
+      final curH = (curDisplay.height / scale).round();
+      if (curW == target.width && curH == target.height) return;
+
+      _autoResolutionApplied = true;
+      try {
+        await bind.sessionChangeResolution(
+          sessionId: sessionId,
+          display: displayIdx,
+          width: target.width,
+          height: target.height,
+        );
+      } catch (e) {
+        debugPrint('Auto fit resolution failed: $e');
+      }
+    });
+  }
+
+  Resolution? _localMainResolution() {
+    final String mainDisplay = bind.mainGetMainDisplay();
+    if (mainDisplay.isEmpty) return null;
+    try {
+      final display = json.decode(mainDisplay);
+      final w = display['w'];
+      final h = display['h'];
+      if (w is int && h is int && w > 0 && h > 0) {
+        return Resolution(w, h);
+      }
+    } catch (e) {
+      debugPrint('Failed to decode main display for auto fit: $e');
+    }
+    return null;
+  }
+
+  Resolution? _pickAutoFitResolution(Resolution local) {
+    for (final r in _pi.resolutions) {
+      if (r.width == local.width && r.height == local.height) return r;
+    }
+    final localArea = (local.width * local.height).toDouble();
+    final localAspect = local.width / local.height;
+    final sorted = List<Resolution>.from(_pi.resolutions);
+    sorted.sort((a, b) {
+      double score(Resolution r) {
+        final area = (r.width * r.height).toDouble();
+        final areaDiff = (area - localArea).abs() / localArea;
+        final aspectDiff = ((r.width / r.height) - localAspect).abs();
+        // Prefer the closest match; mildly penalize resolutions larger than
+        // the local screen so the remote does not jump to a huge mode.
+        return areaDiff + aspectDiff * 1.5 + (area > localArea ? 0.15 : 0);
+      }
+
+      return score(a).compareTo(score(b));
+    });
+    return sorted.isEmpty ? null : sorted.first;
+  }
+
   tryShowAndroidActionsOverlay({int delayMSecs = 10}) {
     if (isPeerAndroid) {
       if (parent.target?.connType == ConnType.defaultConn &&
@@ -1639,6 +1763,7 @@ class FfiModel with ChangeNotifier {
 
   Display evtToDisplay(Map<String, dynamic> evt) {
     var d = Display();
+    d.name = (evt['name'] ?? '').toString();
     d.x = evt['x']?.toDouble() ?? d.x;
     d.y = evt['y']?.toDouble() ?? d.y;
     d.width = evt['width'] ?? d.width;
@@ -4466,6 +4591,7 @@ const kInvalidResolutionValue = -1;
 const kVirtualDisplayResolutionValue = 0;
 
 class Display {
+  String name = '';
   double x = 0;
   double y = 0;
   int width = 0;

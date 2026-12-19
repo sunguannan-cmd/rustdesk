@@ -2604,6 +2604,28 @@ pub fn is_preset_password_mobile_only() -> SyncReturn<bool> {
     SyncReturn(is_preset_password())
 }
 
+/// uistyle: 同账号设备首次连接免密。
+/// 返回本机永久密码的 h1（sodiumoxide base64，和地址簿 hash 字段同源编码）。
+/// 客户端登录后把它写进账号个人地址簿里「自己这台设备」的记录，
+/// 这样同账号下的其他设备第一次连过来时，就能从地址簿带出密码直接登录，
+/// 不必再手输一次密码。h1 走 trusted_devices 的官方 snapshot 通道计算，
+/// 与服务端校验密码时用的是同一个值，因此不会引入独立的密码学逻辑。
+/// 没有设置永久密码时返回空串，调用方据此跳过写入。
+pub fn main_get_self_password_h1() -> String {
+    use hbb_common::sodiumoxide::base64;
+    // 只走 trusted_devices::snapshot() 这条官方通道：它内部处理了加密 storage
+    // 的解密和 preset/local 两种密码形态，得到的 h1 与服务端校验密码、以及
+    // 地址簿 hash 字段用的是同一个值。scope 不同步等异常态返回空串，调用方
+    // 跳过本次写入即可，下次登录重配同步后再写，不会写入错误的 hash。
+    match crate::trusted_devices::config::snapshot() {
+        Ok(snap) => match snap.h1 {
+            Some(h1) => base64::encode(&h1[..], base64::Variant::Original),
+            None => String::new(),
+        },
+        Err(_) => String::new(),
+    }
+}
+
 /// Send a url scheme through the ipc.
 ///
 /// * macOS only

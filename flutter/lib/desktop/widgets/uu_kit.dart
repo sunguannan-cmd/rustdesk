@@ -36,7 +36,8 @@ class UU {
   static const Color accent = Color(0xFF3D7DF6);
   static const Color tagText = Color(0xFF4077F0);
 
-  // ---- 颜色（深色）：UU 无深色版，按同一层级关系下推一档 ----
+  // ---- 颜色（深色）：UU 无深色版。本项目按用户拍板恒为明亮主题，
+  //      下面这些仅保留定义兼容旧引用，isDark() 恒 false，不会被取到。 ----
   static const Color leftPaneDark = Color(0xFF1B1B1D);
   static const Color leftPaneSelectedDark = Color(0xFF2C2C2F);
   static const Color cardFillDark = Color(0xFF232326);
@@ -46,8 +47,11 @@ class UU {
   static const Color textSecondaryDark = Color(0xFFA8A8AD);
   static const Color textMutedDark = Color(0xFF7A7A80);
 
-  static bool isDark(BuildContext context) =>
-      Theme.of(context).brightness == Brightness.dark;
+  /// 本项目恒为明亮主题（UU 无深色版，用户 2026-12-14 拍板）。
+  /// 旧版这里读 Theme.of(context).brightness，导致首页在深色系统下跟着变，
+  /// 而会话顶栏/控制中心是硬编码浅色 —— 两处不一致。现在恒 false，
+  /// 所有 UU.fg/paneBg/fill 等一律走浅色，界面永远明亮。
+  static bool isDark(BuildContext context) => false;
 
   static Color paneBg(BuildContext c) => isDark(c) ? leftPaneDark : leftPane;
   static Color paneSelected(BuildContext c) =>

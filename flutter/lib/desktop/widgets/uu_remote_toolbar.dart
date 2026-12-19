@@ -1,12 +1,11 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/common/shared_state.dart';
 import 'package:flutter_hbb/common/widgets/audio_input.dart';
-import 'package:flutter_hbb/common/widgets/dialog.dart';
+import 'package:flutter_hbb/common/widgets/keyboard_shortcuts/shortcut_constants.dart';
 import 'package:flutter_hbb/common/widgets/toolbar.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/desktop/widgets/remote_toolbar.dart';
@@ -29,7 +28,7 @@ const _uuHover = Color(0xFFF4F6F9);
 const _uuRed = Color(0xFFE5484D);
 
 const _uuPanelTitleStyle = TextStyle(
-  fontSize: 11.5,
+  fontSize: 13,
   color: _uuMuted,
   fontWeight: FontWeight.w500,
   height: 1.2,
@@ -64,9 +63,31 @@ class _UURemoteTopBarState extends State<UURemoteTopBar> {
   final _monitorKey = GlobalKey();
   OverlayEntry? _overlay;
   bool _panelOpen = false;
+  Worker? _fullscreenWorker;
+
+  @override
+  void initState() {
+    super.initState();
+    // uistyle: UU「全屏状态隐藏悬浮球」—— 开关开启时，进入全屏自动收起顶栏，
+    // 退出全屏再展开。收起后仍有悬浮把手可点开，不会失联。
+    _fullscreenWorker = ever(stateGlobal.fullscreen, (bool fullscreen) {
+      if (!mounted) return;
+      if (bind.mainGetLocalOption(key: kOptionHideToolbarInFullscreen) != 'Y') {
+        return;
+      }
+      if (fullscreen) {
+        if (widget.state.collapse.isFalse) {
+          widget.state.switchCollapse(widget.ffi.sessionId);
+        }
+      } else if (widget.state.collapse.isTrue) {
+        widget.state.switchCollapse(widget.ffi.sessionId);
+      }
+    });
+  }
 
   @override
   void dispose() {
+    _fullscreenWorker?.close();
     final hadOverlay = _overlay != null;
     _overlay?.remove();
     _overlay = null;
@@ -209,6 +230,10 @@ class _UURemoteTopBarState extends State<UURemoteTopBar> {
           const SizedBox(width: 8),
           const _UUConnectionTimer(),
           const Spacer(),
+          // uistyle: 照 UU 截图，控制中心左边放一个静音麦克风按钮，
+          // 直接复用「声音」子面板的 disable-audio 状态。
+          _UUMicButton(ffi: widget.ffi),
+          const SizedBox(width: 6),
           KeyedSubtree(
             key: _ccKey,
             child: _UUControlCenterButton(
@@ -404,6 +429,73 @@ class _UUConnectionTimerState extends State<_UUConnectionTimer> {
   }
 }
 
+/// 顶栏静音按钮：照 UU 截图放在控制中心左侧，点一下切换 disable-audio。
+/// 状态与「声音」子面板共用同一个 session option，所以两边始终一致。
+class _UUMicButton extends StatefulWidget {
+  final FFI ffi;
+
+  const _UUMicButton({required this.ffi});
+
+  @override
+  State<_UUMicButton> createState() => _UUMicButtonState();
+}
+
+class _UUMicButtonState extends State<_UUMicButton> {
+  bool _hover = false;
+  late final bool _canAudio;
+  late bool _mute;
+
+  @override
+  void initState() {
+    super.initState();
+    _canAudio = widget.ffi.connType == ConnType.defaultConn &&
+        widget.ffi.ffiModel.permissions['audio'] != false;
+    _mute = bind.sessionGetToggleOptionSync(
+        sessionId: widget.ffi.sessionId, arg: 'disable-audio');
+  }
+
+  Future<void> _toggle() async {
+    await bind.sessionToggleOption(
+        sessionId: widget.ffi.sessionId, value: 'disable-audio');
+    if (mounted) setState(() => _mute = !_mute);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_canAudio) return const SizedBox.shrink();
+    final icon = _mute ? Icons.mic_off : Icons.mic_none;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: GestureDetector(
+        onTap: _toggle,
+        behavior: HitTestBehavior.opaque,
+        child: Container(
+          width: 30,
+          height: 30,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: _hover ? const Color(0xFFE9ECF1) : Colors.transparent,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Tooltip(
+            message: _mute ? '取消静音' : '静音',
+            waitDuration: const Duration(milliseconds: 400),
+            child: Icon(
+              icon,
+              size: 17,
+              color: _mute
+                  ? const Color(0xFFE02020)
+                  : const Color(0xFF4A5262),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _UUControlCenterButton extends StatefulWidget {
   final bool open;
   final VoidCallback onTap;
@@ -435,24 +527,22 @@ class _UUControlCenterButtonState extends State<_UUControlCenterButton> {
           padding: const EdgeInsets.symmetric(horizontal: 12),
           decoration: BoxDecoration(
             color: widget.open
-                ? const Color(0xFFE7EFFF)
-                : (_hover ? const Color(0xFFF4F7FC) : const Color(0xFFEEF2F8)),
-            borderRadius: BorderRadius.circular(7),
+                ? const Color(0xFFE9ECF1)
+                : (_hover ? const Color(0xFFF4F5F7) : const Color(0xFFF2F3F5)),
+            borderRadius: BorderRadius.circular(8),
             border: Border.all(
               color: widget.open
-                  ? const Color(0xFFCFDFFF)
-                  : const Color(0xFFE2E8F1),
+                  ? const Color(0xFFD6DAE1)
+                  : const Color(0xFFE4E6EA),
             ),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(
-                Icons.tune,
-                size: 15,
+              _UUControlCenterIcon(
                 color: active
-                    ? const Color(0xFF2C5FD0)
-                    : const Color(0xFF1F2A3D),
+                    ? const Color(0xFF1A1A1A)
+                    : const Color(0xFF3C414B),
               ),
               const SizedBox(width: 6),
               Text(
@@ -461,8 +551,8 @@ class _UUControlCenterButtonState extends State<_UUControlCenterButton> {
                   fontSize: 13,
                   fontWeight: FontWeight.w500,
                   color: active
-                      ? const Color(0xFF2C5FD0)
-                      : const Color(0xFF1F2A3D),
+                      ? const Color(0xFF1A1A1A)
+                      : const Color(0xFF3C414B),
                   height: 1.1,
                 ),
               ),
@@ -472,6 +562,56 @@ class _UUControlCenterButtonState extends State<_UUControlCenterButton> {
       ),
     );
   }
+}
+
+class _UUControlCenterIcon extends StatelessWidget {
+  final Color color;
+  const _UUControlCenterIcon({required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 16,
+      height: 16,
+      child: CustomPaint(painter: _UUControlCenterIconPainter(color: color)),
+    );
+  }
+}
+
+class _UUControlCenterIconPainter extends CustomPainter {
+  final Color color;
+  _UUControlCenterIconPainter({required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final barW = size.width * 0.78;
+    final barH = size.height * 0.30;
+    final left = (size.width - barW) / 2;
+    final topY = size.height * 0.08;
+    final bottomY = size.height * 0.54;
+    final radius = Radius.circular(barH / 2);
+    final stroke = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6;
+    canvas.drawRRect(
+        RRect.fromRectAndRadius(
+            Rect.fromLTWH(left, topY, barW, barH), radius),
+        stroke);
+    canvas.drawRRect(
+        RRect.fromRectAndRadius(
+            Rect.fromLTWH(left, bottomY, barW, barH), radius),
+        stroke);
+    final dot = Paint()..color = color;
+    canvas.drawCircle(
+        Offset(left + barW * 0.22, topY + barH / 2), 1.5, dot);
+    canvas.drawCircle(
+        Offset(left + barW * 0.78, bottomY + barH / 2), 1.5, dot);
+  }
+
+  @override
+  bool shouldRepaint(covariant _UUControlCenterIconPainter oldDelegate) =>
+      oldDelegate.color != color;
 }
 
 class _UUWindowButton extends StatefulWidget {
@@ -546,8 +686,8 @@ class _PanelCard extends StatelessWidget {
         width: width,
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: const Color(0x0D000000)),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: const Color(0x14000000)),
           boxShadow: const [
             BoxShadow(
               color: Color(0x380F192D),
@@ -563,18 +703,46 @@ class _PanelCard extends StatelessWidget {
         ),
         child: Material(
           type: MaterialType.transparency,
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(10),
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(6),
-              child: DefaultTextStyle(
-                style: const TextStyle(
-                  color: _uuInk,
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.normal,
-                  height: 1.2,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(8),
+              // uistyle: 统一面板内所有文字字号。原生 CheckboxMenuButton /
+              // RadioMenuButton 会用 MenuButtonTheme 的默认 textStyle（约 16px），
+              // 不受外层 DefaultTextStyle 影响，导致和自绘菜单项大小不一。这里
+              // 显式把 MenuButtonTheme 也压到 13px，视觉上和其余行保持一致。
+              child: MenuTheme(
+                data: MenuThemeData(
+                  textStyle: const TextStyle(
+                    color: _uuInk,
+                    fontSize: 13,
+                    fontWeight: FontWeight.normal,
+                    height: 1.2,
+                  ),
                 ),
-                child: child,
+                child: MenuButtonTheme(
+                  data: MenuButtonThemeData(
+                    style: ButtonStyle(
+                      textStyle: MaterialStatePropertyAll<TextStyle>(
+                        TextStyle(
+                          color: _uuInk,
+                          fontSize: 13,
+                          fontWeight: FontWeight.normal,
+                          height: 1.2,
+                        ),
+                      ),
+                    ),
+                  ),
+                  child: DefaultTextStyle(
+                    style: const TextStyle(
+                      color: _uuInk,
+                      fontSize: 13,
+                      fontWeight: FontWeight.normal,
+                      height: 1.2,
+                    ),
+                    child: child,
+                  ),
+                ),
               ),
             ),
           ),
@@ -591,7 +759,7 @@ class _UUDivider extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       height: 1,
-      margin: const EdgeInsets.symmetric(vertical: 5, horizontal: 8),
+      margin: const EdgeInsets.symmetric(vertical: 6, horizontal: 10),
       color: _uuLine,
     );
   }
@@ -664,7 +832,7 @@ class _UURowState extends State<_UURow> {
           behavior: HitTestBehavior.opaque,
           onTap: enabled ? widget.onTap : null,
           child: Container(
-            height: 36,
+            height: 38,
             padding: const EdgeInsets.symmetric(horizontal: 10),
             decoration: BoxDecoration(
               color: _hover && enabled ? _uuHover : Colors.transparent,
@@ -689,7 +857,7 @@ class _UURowState extends State<_UURow> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 13.5,
+                      fontSize: 14,
                       color: color,
                       fontWeight: widget.selected ? FontWeight.w600 : FontWeight.normal,
                     ),
@@ -746,7 +914,7 @@ class _UUToggleRowState extends State<_UUToggleRow> {
           behavior: HitTestBehavior.opaque,
           onTap: enabled ? () => widget.onChanged!(!widget.value) : null,
           child: Container(
-            height: 36,
+            height: 38,
             padding: const EdgeInsets.symmetric(horizontal: 10),
             decoration: BoxDecoration(
               color: _hover && enabled ? _uuHover : Colors.transparent,
@@ -763,7 +931,7 @@ class _UUToggleRowState extends State<_UUToggleRow> {
                     widget.title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 13.5, color: _uuInk),
+                    style: const TextStyle(fontSize: 14, color: _uuInk),
                   ),
                 ),
                 Icon(
@@ -787,14 +955,14 @@ class _UUGroupRow extends StatefulWidget {
   final IconData icon;
   final bool active;
   final VoidCallback onTap;
-  final VoidCallback onHover;
+  final VoidCallback? onHover;
 
   const _UUGroupRow({
     required this.title,
     required this.icon,
     required this.active,
     required this.onTap,
-    required this.onHover,
+    this.onHover,
   });
 
   @override
@@ -806,19 +974,19 @@ class _UUGroupRowState extends State<_UUGroupRow> {
 
   @override
   Widget build(BuildContext context) {
-    final color = widget.active ? _uuBlue : _uuInk;
+    const color = _uuInk;
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       onEnter: (_) {
         setState(() => _hover = true);
-        widget.onHover();
+        widget.onHover?.call();
       },
       onExit: (_) => setState(() => _hover = false),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: widget.onTap,
         child: Container(
-          height: 36,
+          height: 38,
           padding: const EdgeInsets.symmetric(horizontal: 10),
           decoration: BoxDecoration(
             color: _hover || widget.active ? _uuHover : Colors.transparent,
@@ -834,7 +1002,7 @@ class _UUGroupRowState extends State<_UUGroupRow> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 13.5,
+                    fontSize: 14,
                     color: color,
                     fontWeight:
                         widget.active ? FontWeight.w600 : FontWeight.normal,
@@ -843,8 +1011,8 @@ class _UUGroupRowState extends State<_UUGroupRow> {
               ),
               const Icon(
                 Icons.chevron_right,
-                size: 16,
-                color: Color(0xFFB3B9C4),
+                size: 17,
+                color: _uuInk2,
               ),
             ],
           ),
@@ -900,9 +1068,18 @@ class _UUControlCenterPanelState extends State<_UUControlCenterPanel> {
     final cur = CurrentDisplayState.find(widget.id).value;
     final count =
         pi.displaysCount.value > 0 ? pi.displaysCount.value : pi.displays.length;
-    if (cur == kAllDisplayValue) return '全部显示屏';
-    if (count > 0 && cur >= 0 && cur < count) return '显示屏 ${cur + 1}';
-    return '显示屏 1';
+    String base;
+    if (cur == kAllDisplayValue) {
+      base = '全部显示屏';
+    } else if (count > 0 && cur >= 0 && cur < count) {
+      base = '显示屏 ${cur + 1}';
+    } else {
+      base = '显示屏 1';
+    }
+    final name = (cur >= 0 && cur < pi.displays.length)
+        ? pi.displays[cur].name.trim()
+        : '';
+    return name.isEmpty ? base : '$base ($name)';
   }
 
   List<_UUEntry> _entries(BuildContext context) {
@@ -961,6 +1138,15 @@ class _UUControlCenterPanelState extends State<_UUControlCenterPanel> {
           onClose: close,
         ),
       ),
+      _UUEntry(
+        icon: Icons.more_horiz,
+        subWidth: 252,
+        content: (ctx, close) => _UUMorePanel(
+          ffi: widget.ffi,
+          state: widget.state,
+          closePanel: close,
+        ),
+      ),
     ];
   }
 
@@ -969,17 +1155,25 @@ class _UUControlCenterPanelState extends State<_UUControlCenterPanel> {
     final entries = _entries(context);
     final titles = [
       _displayTitle(),
-      translate('Image Quality'),
+      '画质',
       '窗口',
       '声音',
       '安全',
       '外设',
       '工具',
+      '更多',
     ];
-    final hovered =
+    final active =
         (_hover >= 0 && _hover < entries.length) ? entries[_hover] : null;
+    final pi = widget.ffi.ffiModel.pi;
+    final displayCount = pi.displaysCount.value > 0
+        ? pi.displaysCount.value
+        : pi.displays.length;
+    final canSwitchDisplay = displayCount > 1 &&
+        CurrentDisplayState.find(widget.id).value != kAllDisplayValue;
+
     final mainCard = _PanelCard(
-      width: 216,
+      width: 286,
       maxHeight: widget.maxHeight,
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -990,14 +1184,22 @@ class _UUControlCenterPanelState extends State<_UUControlCenterPanel> {
               title: titles[i],
               icon: entries[i].icon,
               active: _hover == i,
-              onTap: () => setState(() => _hover = i),
-              onHover: () {
-                if (_hover != i) setState(() => _hover = i);
-              },
+              onTap: () => setState(() => _hover = (_hover == i ? -1 : i)),
             ),
+          _UURow(
+            title: '切换下一个屏幕',
+            icon: Icons.swap_horiz,
+            enabled: canSwitchDisplay,
+            onHover: () => setState(() => _hover = -1),
+            onTap: () {
+              widget.closePanel();
+              widget.ffi.shortcutModel
+                  .onTriggered(kShortcutActionSwitchDisplayNext);
+            },
+          ),
           const _UUDivider(),
           _UURow(
-            title: '全屏',
+            title: '进入全屏',
             icon: Icons.fullscreen,
             onHover: () => setState(() => _hover = -1),
             onTap: () {
@@ -1005,6 +1207,7 @@ class _UUControlCenterPanelState extends State<_UUControlCenterPanel> {
               widget.setFullscreen(!stateGlobal.fullscreen.isTrue);
             },
           ),
+          const _UUDivider(),
           _UURow(
             title: '退出远控',
             icon: Icons.logout,
@@ -1015,41 +1218,117 @@ class _UUControlCenterPanelState extends State<_UUControlCenterPanel> {
               widget.onClose();
             },
           ),
-          const _UUDivider(),
-          _UUToggleRow(
-            title: '固定顶栏',
-            icon: Icons.push_pin_outlined,
-            value: widget.state.pin,
-            onHover: () => setState(() => _hover = -1),
-            onChanged: (v) async {
-              await widget.state.switchPin();
-              if (mounted) setState(() {});
-            },
-          ),
-          _UURow(
-            title: '收起顶栏',
-            icon: Icons.keyboard_arrow_up,
-            onHover: () => setState(() => _hover = -1),
-            onTap: () {
-              widget.closePanel();
-              widget.state.switchCollapse(widget.ffi.sessionId);
-            },
-          ),
         ],
       ),
     );
-    if (hovered == null) return mainCard;
+    if (active == null) return mainCard;
     return Row(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _PanelCard(
-          width: hovered.subWidth,
+          width: active.subWidth,
           maxHeight: widget.maxHeight,
-          child: hovered.content(context, widget.closePanel),
+          child: active.content(context, widget.closePanel),
         ),
         const SizedBox(width: 8),
         mainCard,
+      ],
+    );
+  }
+}
+
+class _UUMorePanel extends StatefulWidget {
+  final FFI ffi;
+  final ToolbarState state;
+  final VoidCallback closePanel;
+
+  const _UUMorePanel({
+    required this.ffi,
+    required this.state,
+    required this.closePanel,
+  });
+
+  @override
+  State<_UUMorePanel> createState() => _UUMorePanelState();
+}
+
+class _UUMorePanelState extends State<_UUMorePanel> {
+  bool _autoFit = true;
+  bool _showNet = false;
+  bool _hideOnFullscreen = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _autoFit =
+        bind.mainGetLocalOption(key: kOptionAutoFitResolutionOnConnect) != 'N';
+    _showNet = bind.sessionGetToggleOptionSync(
+        sessionId: widget.ffi.sessionId, arg: 'show-quality-monitor');
+    _hideOnFullscreen =
+        bind.mainGetLocalOption(key: kOptionHideToolbarInFullscreen) == 'Y';
+  }
+
+  Future<void> _setShowNet(bool v) async {
+    final cur = bind.sessionGetToggleOptionSync(
+        sessionId: widget.ffi.sessionId, arg: 'show-quality-monitor');
+    if (cur != v) {
+      await bind.sessionToggleOption(
+          sessionId: widget.ffi.sessionId, value: 'show-quality-monitor');
+      widget.ffi.qualityMonitorModel
+          .checkShowQualityMonitor(widget.ffi.sessionId);
+    }
+    if (mounted) setState(() => _showNet = v);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const _UUSectionTitle('更多'),
+        // uistyle: UU 官方「更多」的两项 —— 显示网络状态 / 全屏时隐藏悬浮球。
+        _UUToggleRow(
+          title: '显示网络状态',
+          icon: Icons.network_check_outlined,
+          value: _showNet,
+          onChanged: _setShowNet,
+        ),
+        _UUToggleRow(
+          title: '全屏状态隐藏悬浮球',
+          icon: Icons.fullscreen_exit,
+          value: _hideOnFullscreen,
+          onChanged: (v) async {
+            await bind.mainSetLocalOption(
+              key: kOptionHideToolbarInFullscreen,
+              value: v ? 'Y' : 'N',
+            );
+            // 立即生效：开着且在全屏就收起，关掉就展开。
+            if (v && stateGlobal.fullscreen.isTrue &&
+                widget.state.collapse.isFalse) {
+              widget.state.switchCollapse(widget.ffi.sessionId);
+            } else if (!v && stateGlobal.fullscreen.isTrue &&
+                widget.state.collapse.isTrue) {
+              widget.state.switchCollapse(widget.ffi.sessionId);
+            }
+            if (mounted) setState(() => _hideOnFullscreen = v);
+          },
+        ),
+        const _UUDivider(),
+        // uistyle: 本次会话新增，按用户要求保留。
+        _UUToggleRow(
+          title: '连接时自动匹配分辨率',
+          icon: Icons.aspect_ratio,
+          value: _autoFit,
+          onChanged: (v) async {
+            await bind.mainSetLocalOption(
+              key: kOptionAutoFitResolutionOnConnect,
+              value: v ? 'Y' : 'N',
+            );
+            if (mounted) setState(() => _autoFit = v);
+          },
+        ),
       ],
     );
   }
@@ -1139,8 +1418,9 @@ class _UUDisplayPanelState extends State<_UUDisplayPanel> {
         ));
       } else {
         for (var i = 0; i < count; i++) {
+          final name = i < pi.displays.length ? pi.displays[i].name.trim() : '';
           children.add(_UURow(
-            title: '显示屏 ${i + 1}',
+            title: name.isEmpty ? '显示屏 ${i + 1}' : '显示屏 ${i + 1} ($name)',
             icon: Icons.desktop_windows_outlined,
             selected: cur == i,
             onTap: () => _switchTo(i),
@@ -1206,7 +1486,6 @@ class _UUQualityPanelState extends State<_UUQualityPanel> {
   String _quality = '';
   String _fps = '30';
   bool _i444 = false;
-  bool _showQM = false;
   bool _loaded = false;
 
   @override
@@ -1220,14 +1499,11 @@ class _UUQualityPanelState extends State<_UUQualityPanel> {
     final q = await bind.sessionGetImageQuality(sessionId: sid) ?? '';
     final fps = await bind.sessionGetOption(sessionId: sid, arg: 'custom-fps');
     final i444 = bind.sessionGetToggleOptionSync(sessionId: sid, arg: 'i444');
-    final qm = bind.sessionGetToggleOptionSync(
-        sessionId: sid, arg: 'show-quality-monitor');
     if (!mounted) return;
     setState(() {
       _quality = q;
       _fps = (fps == null || fps.isEmpty) ? '30' : fps;
       _i444 = i444;
-      _showQM = qm;
       _loaded = true;
     });
   }
@@ -1235,9 +1511,6 @@ class _UUQualityPanelState extends State<_UUQualityPanel> {
   Future<void> _setQuality(String value) async {
     await bind.sessionSetImageQuality(
         sessionId: widget.ffi.sessionId, value: value);
-    if (value == kRemoteImageQualityCustom) {
-      customImageQualityDialog(widget.ffi.sessionId, widget.id, widget.ffi);
-    }
     if (mounted) setState(() => _quality = value);
   }
 
@@ -1257,13 +1530,6 @@ class _UUQualityPanelState extends State<_UUQualityPanel> {
     if (mounted) setState(() => _i444 = cur);
   }
 
-  Future<void> _setShowQM(bool value) async {
-    await bind.sessionToggleOption(
-        sessionId: widget.ffi.sessionId, value: 'show-quality-monitor');
-    widget.ffi.qualityMonitorModel.checkShowQualityMonitor(widget.ffi.sessionId);
-    if (mounted) setState(() => _showQM = value);
-  }
-
   @override
   Widget build(BuildContext context) {
     final pi = widget.ffi.ffiModel.pi;
@@ -1274,7 +1540,6 @@ class _UUQualityPanelState extends State<_UUQualityPanel> {
       [kRemoteImageQualityLow, translate('Optimize reaction time')],
       [kRemoteImageQualityBalanced, translate('Balanced')],
       [kRemoteImageQualityBest, translate('Good image quality')],
-      [kRemoteImageQualityCustom, translate('Custom')],
     ];
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -1309,127 +1574,10 @@ class _UUQualityPanelState extends State<_UUQualityPanel> {
             onTap: () => _setI444(true),
           ),
         ],
-        const _UUDivider(),
-        const _UUSectionTitle('编码器'),
-        _UUCodecSection(ffi: widget.ffi),
-        const _UUDivider(),
-        _UUToggleRow(
-          title: translate('Show quality monitor'),
-          value: _showQM,
-          onChanged: _setShowQM,
-        ),
         if (!_loaded)
           const Padding(
             padding: EdgeInsets.symmetric(horizontal: 10, vertical: 4),
             child: Text('加载中…', style: TextStyle(fontSize: 11.5, color: _uuMuted)),
-          ),
-      ],
-    );
-  }
-}
-
-class _UUCodecOption {
-  final String value;
-  final String label;
-  final bool enabled;
-  const _UUCodecOption(this.value, this.label, this.enabled);
-}
-
-class _UUCodecSection extends StatefulWidget {
-  final FFI ffi;
-
-  const _UUCodecSection({Key? key, required this.ffi}) : super(key: key);
-
-  @override
-  State<_UUCodecSection> createState() => _UUCodecSectionState();
-}
-
-class _UUCodecSectionState extends State<_UUCodecSection> {
-  List<_UUCodecOption> _options = [];
-  String _groupValue = '';
-  bool _visible = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
-    final sessionId = widget.ffi.sessionId;
-    String alternative = '';
-    String groupValue = '';
-    try {
-      alternative = await bind.sessionAlternativeCodecs(sessionId: sessionId);
-      groupValue = await bind.sessionGetOption(
-              sessionId: sessionId, arg: kOptionCodecPreference) ??
-          '';
-    } catch (e) {
-      debugPrint('UU codec load failed: $e');
-    }
-    var vp8 = false;
-    var av1 = false;
-    var h264 = false;
-    var h265 = false;
-    try {
-      final Map codecsJson = jsonDecode(alternative);
-      vp8 = codecsJson['vp8'] ?? false;
-      av1 = codecsJson['av1'] ?? false;
-      h264 = codecsJson['h264'] ?? false;
-      h265 = codecsJson['h265'] ?? false;
-    } catch (e) {
-      debugPrint('Show Codec Preference err=$e');
-    }
-    final visible = vp8 || av1 || h264 || h265;
-    var autoLabel = translate('Auto');
-    if (groupValue == 'auto' &&
-        widget.ffi.qualityMonitorModel.data.codecFormat != null) {
-      autoLabel =
-          '$autoLabel (${widget.ffi.qualityMonitorModel.data.codecFormat})';
-    }
-    final options = <_UUCodecOption>[
-      _UUCodecOption('auto', autoLabel, true),
-      if (vp8) _UUCodecOption('vp8', 'VP8', vp8),
-      const _UUCodecOption('vp9', 'VP9', true),
-      if (av1) _UUCodecOption('av1', 'AV1', av1),
-      if (h264) _UUCodecOption('h264', 'H264', h264),
-      if (h265) _UUCodecOption('h265', 'H265', h265),
-    ];
-    if (!mounted) return;
-    setState(() {
-      _options = options;
-      _groupValue = groupValue;
-      _visible = visible;
-    });
-  }
-
-  Future<void> _onChanged(String value) async {
-    final sessionId = widget.ffi.sessionId;
-    await bind.sessionPeerOption(
-        sessionId: sessionId, name: kOptionCodecPreference, value: value);
-    bind.sessionChangePreferCodec(sessionId: sessionId);
-    if (mounted) setState(() => _groupValue = value);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (!_visible) {
-      return const Padding(
-        padding: EdgeInsets.fromLTRB(10, 4, 10, 8),
-        child: Text('编码器由自动协商决定',
-            style: TextStyle(fontSize: 12, color: _uuMuted)),
-      );
-    }
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final o in _options)
-          _UURow(
-            title: o.label,
-            selected: _groupValue == o.value,
-            enabled: o.enabled,
-            onTap: o.enabled ? () => _onChanged(o.value) : null,
           ),
       ],
     );
@@ -1564,7 +1712,7 @@ class _UUWindowPanelState extends State<_UUWindowPanel> {
                 Expanded(
                   child: Text(
                     translate('Virtual display'),
-                    style: const TextStyle(fontSize: 13.5, color: _uuInk),
+                    style: const TextStyle(fontSize: 14, color: _uuInk),
                   ),
                 ),
               ],
