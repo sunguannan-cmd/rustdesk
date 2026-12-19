@@ -1,5 +1,5 @@
 name: Flutter Nightly Build
-# build-trigger: 2026-12-20 01:05 (macos-14 下线不支持，arm 改回 macos-15 重新构建)
+# build-trigger: 2026-12-20 03:25 (修复回退：开始协助页本设备卡+伙伴卡恢复、主页在线点/菜单样式恢复)
 
 on:
   schedule:
