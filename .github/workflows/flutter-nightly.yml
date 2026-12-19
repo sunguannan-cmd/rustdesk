@@ -1,5 +1,5 @@
 name: Flutter Nightly Build
-# build-trigger: 2026-12-19 19:50 (修复重跑：Worker.close→dispose、删除无效 MenuThemeData.textStyle；Dart Analyze 已通过)
+# build-trigger: 2026-12-20 00:09 (arm 32 次重跑排队被取消，再提交新一轮抢 aarch64 dmg)
 
 on:
   schedule:
