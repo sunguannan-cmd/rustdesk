@@ -718,6 +718,10 @@ class _DesktopHomePageState extends State<DesktopHomePage>
         final ids = <String>{
           ..._leftPeers(gFFI.recentPeersModel).map((e) => e.id),
           ...gFFI.recentPeersModel.peers.map((e) => e.id),
+          // uistyle 2026-12-19: 地址簿设备（服务端账号清单）也必须纳入在线查询。
+          // 之前只查最近设备，iMac 端最近列表为空、只靠地址簿显示 mini 时，
+          // mini 的 id 从未进入 queryOnlines，callback 回填不到，界面一直显示离线。
+          ...gFFI.abModel.currentAbPeers.map((e) => e.id),
         }.where((id) => id.isNotEmpty).toList(growable: false);
         if (ids.isNotEmpty) {
           bind.queryOnlines(ids: ids);
