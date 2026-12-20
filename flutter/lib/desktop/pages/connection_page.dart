@@ -683,47 +683,101 @@ class _DeviceDetailPaneState extends State<_DeviceDetailPane> {
     await showDialog<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(builder: (ctx, setLocal) {
-        return AlertDialog(
-          title: const Text('远程开机（局域网唤醒）'),
-          content: SizedBox(
-            width: 360,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
+        InputDecoration fieldDeco(String hint) => InputDecoration(
+              hintText: hint,
+              hintStyle: const TextStyle(fontSize: 13, color: Color(0xFFA6A6AA)),
+              filled: true,
+              fillColor: const Color(0xFFF7F7F8),
+              isDense: true,
+              contentPadding:
+                  const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+                borderSide: const BorderSide(color: Color(0xFFE3E3E5)),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+                borderSide:
+                    const BorderSide(color: Color(0xFF3378F6), width: 1.5),
+              ),
+            );
+        Widget labelled(String label, Widget field) => Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  '需被控电脑已在 BIOS 和网卡属性中开启 Wake-on-LAN，'
-                  '且本机与它在同一局域网。',
-                  style: TextStyle(fontSize: 12, color: Colors.black54),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: macCtrl,
-                  decoration: const InputDecoration(
-                    labelText: '被控机 MAC 地址',
-                    hintText: 'AA:BB:CC:DD:EE:FF',
-                  ),
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: bcCtrl,
-                  decoration: const InputDecoration(
-                    labelText: '广播地址（一般不用改）',
-                    hintText: '255.255.255.255',
-                  ),
-                ),
-                if (err != null) ...[
-                  const SizedBox(height: 8),
-                  Text(err!, style: const TextStyle(color: Colors.red, fontSize: 12)),
-                ],
+                Text(label,
+                    style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w500,
+                        color: Color(0xFF333333))),
+                const SizedBox(height: 6),
+                field,
               ],
+            );
+        return AlertDialog(
+          backgroundColor: Colors.white,
+          surfaceTintColor: Colors.transparent,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          titlePadding: const EdgeInsets.fromLTRB(24, 22, 24, 0),
+          contentPadding: const EdgeInsets.fromLTRB(24, 12, 24, 4),
+          actionsPadding: const EdgeInsets.fromLTRB(24, 0, 24, 18),
+          title: const Text(
+            '远程开机（局域网唤醒）',
+            style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w600,
+                color: Color(0xFF191919)),
+          ),
+          content: SizedBox(
+            width: 380,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    '需被控电脑已在 BIOS 和网卡属性中开启 Wake-on-LAN，'
+                    '且本机与它在同一局域网。',
+                    style: TextStyle(
+                        fontSize: 12.5, height: 1.5, color: Color(0xFF6B6B70)),
+                  ),
+                  const SizedBox(height: 16),
+                  labelled(
+                    '被控机 MAC 地址',
+                    TextField(
+                      controller: macCtrl,
+                      decoration: fieldDeco('AA:BB:CC:DD:EE:FF'),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  labelled(
+                    '广播地址（一般不用改）',
+                    TextField(
+                      controller: bcCtrl,
+                      decoration: fieldDeco('255.255.255.255'),
+                    ),
+                  ),
+                  if (err != null) ...[
+                    const SizedBox(height: 10),
+                    Text(err!,
+                        style: const TextStyle(
+                            color: Color(0xFFE5484D), fontSize: 12)),
+                  ],
+                ],
+              ),
             ),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('取消'),
+              style: TextButton.styleFrom(
+                foregroundColor: const Color(0xFF6B6B70),
+                minimumSize: const Size(0, 34),
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+              ),
+              child: const Text('取消', style: TextStyle(fontSize: 13.5)),
             ),
+            const SizedBox(width: 4),
             FilledButton(
               onPressed: () async {
                 try {
@@ -737,10 +791,19 @@ class _DeviceDetailPaneState extends State<_DeviceDetailPane> {
                     setState(() {});
                   }
                 } catch (e) {
-                  setLocal(() => err = e.toString().replaceFirst('FormatException: ', ''));
+                  setLocal(() =>
+                      err = e.toString().replaceFirst('FormatException: ', ''));
                 }
               },
-              child: const Text('发送唤醒包'),
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFF3378F6),
+                foregroundColor: Colors.white,
+                minimumSize: const Size(0, 34),
+                padding: const EdgeInsets.symmetric(horizontal: 18),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8)),
+              ),
+              child: const Text('发送唤醒包', style: TextStyle(fontSize: 13.5)),
             ),
           ],
         );
@@ -1143,6 +1206,48 @@ class _DeviceDetailPaneState extends State<_DeviceDetailPane> {
           ),
         );
 
+    // 2026-12-21：离线态预览里的双按钮（远程开机 / 重新连接）。
+    Widget offlineButton({
+      required IconData icon,
+      required String label,
+      required VoidCallback onTap,
+      bool filled = false,
+    }) {
+      final fg = filled ? const Color(0xFF1A1A1A) : Colors.white;
+      return SizedBox(
+        height: 32,
+        child: Material(
+          color: filled ? Colors.white : Colors.white.withOpacity(0.16),
+          borderRadius: BorderRadius.circular(8),
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(8),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 13),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(8),
+                border: filled
+                    ? null
+                    : Border.all(color: Colors.white.withOpacity(0.22)),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(icon, size: 14, color: fg),
+                  const SizedBox(width: 5),
+                  Text(label,
+                      style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w500,
+                          color: fg)),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     // 2026-12-20（U1/U12/U15）：右栏 header 高 45、底 1px #ECECEC 线；
     // 在线胶囊 + 设备名 17/700 #0A0A0A + 名字后 27pt 的 ⋮ 菜单。
     final header = Container(
@@ -1250,60 +1355,73 @@ class _DeviceDetailPaneState extends State<_DeviceDetailPane> {
                                     child: ColoredBox(color: Color(0x4D000000)),
                                   ),
                                 ),
-                              // uistyle: 无论在线与否都保留可点的发起入口。
-                              Align(
-                                alignment: Alignment.bottomCenter,
-                                child: Padding(
-                                  padding: const EdgeInsets.only(bottom: 36),
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      if (!online) ...[
-                                        Text(
-                                          '当前显示离线，点击仍可尝试连接',
-                                          style: TextStyle(
-                                              fontSize: 11.5,
-                                              color: Colors.white
-                                                  .withOpacity(0.75)),
-                                        ),
-                                        const SizedBox(height: 2),
-                                        InkWell(
-                                          onTap: _wakeOnLanDialog,
-                                          borderRadius:
-                                              BorderRadius.circular(6),
-                                          child: Padding(
-                                            padding: const EdgeInsets.symmetric(
-                                                horizontal: 8, vertical: 4),
-                                            child: Row(
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                Icon(Icons.power_settings_new,
-                                                    size: 13,
-                                                    color: Colors.white
-                                                        .withOpacity(0.9)),
-                                                const SizedBox(width: 4),
-                                                Text(
-                                                  '远程开机',
-                                                  style: TextStyle(
-                                                      fontSize: 12,
-                                                      color: Colors.white
-                                                          .withOpacity(0.9),
-                                                      decoration: TextDecoration
-                                                          .underline,
-                                                      decorationColor:
-                                                          Colors.white54),
-                                                ),
+                              // 2026-12-21：在线保留底部「进入桌面 →」；离线改为居中三层
+                              //（状态标题 / 说明 / 双按钮），修掉离线时三行文字挤在
+                              // 预览底部贴边、和底栏交界处观感断裂的问题。
+                              if (online)
+                                Align(
+                                  alignment: Alignment.bottomCenter,
+                                  child: Padding(
+                                    padding: const EdgeInsets.only(bottom: 36),
+                                    child: enterButton(),
+                                  ),
+                                )
+                              else
+                                Positioned.fill(
+                                  child: Center(
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 24),
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const Text(
+                                            '设备当前离线',
+                                            style: TextStyle(
+                                              fontSize: 14.5,
+                                              fontWeight: FontWeight.w600,
+                                              color: Colors.white,
+                                              shadows: [
+                                                Shadow(
+                                                    color: Colors.black38,
+                                                    blurRadius: 8),
                                               ],
                                             ),
                                           ),
-                                        ),
-                                        const SizedBox(height: 2),
-                                      ],
-                                      enterButton(),
-                                    ],
+                                          const SizedBox(height: 5),
+                                          Text(
+                                            '可尝试重新连接；若设备已关机，'
+                                            '可在同一局域网下远程开机',
+                                            textAlign: TextAlign.center,
+                                            style: TextStyle(
+                                              fontSize: 11.5,
+                                              height: 1.4,
+                                              color: Colors.white.withOpacity(0.78),
+                                            ),
+                                          ),
+                                          const SizedBox(height: 14),
+                                          Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              offlineButton(
+                                                icon: Icons.power_settings_new,
+                                                label: '远程开机',
+                                                onTap: _wakeOnLanDialog,
+                                              ),
+                                              const SizedBox(width: 10),
+                                              offlineButton(
+                                                icon: Icons.refresh,
+                                                label: '重新连接',
+                                                onTap: _connectDesktop,
+                                                filled: true,
+                                              ),
+                                            ],
+                                          ),
+                                        ],
+                                      ),
+                                    ),
                                   ),
                                 ),
-                              ),
                             ],
                           ),
                         ),
@@ -1323,29 +1441,29 @@ class _DeviceDetailPaneState extends State<_DeviceDetailPane> {
                           children: [
                             // uistyle: 只保留四项（终端、关机按产品决定不做），
                             // 右侧不再放「更多」格子 —— 弹层一并砍掉。
-                            // 四项始终可点：在线状态误判时也能手动发起。
+                            // 2026-12-21：离线 / 本机时四项统一置灰（onTap 传 null）。
                             // 2026-12-20（filetrans-1/2/3）：UU 视觉外壳 + 真实传输入口。
                             barItem(
                                 Icons.folder_outlined,
                                 '文件传输',
-                                _isLocal
+                                (_isLocal || !online)
                                     ? null
                                     : () => showUUFileTransferDialog(context,
                                         onRealTransfer: () =>
                                             _connectMode(file: true))),
                             barItem(Icons.play_circle_outline, '观看模式',
-                                _isLocal ? null : _connectViewOnly),
+                                (_isLocal || !online) ? null : _connectViewOnly),
                             // 2026-12-20（portmap-1/2）：UU 视觉外壳 + 真实隧道入口。
                             barItem(
                                 Icons.settings_ethernet,
                                 '端口映射',
-                                _isLocal
+                                (_isLocal || !online)
                                     ? null
                                     : () => showUUPortMapDialog(context,
                                         onRealTunnel: () =>
                                             _connectMode(tunnel: true))),
                             barItem(Icons.restart_alt_rounded, '重启',
-                                _isLocal ? null : _confirmRestart,
+                                (_isLocal || !online) ? null : _confirmRestart,
                                 divider: false),
                           ],
                         ),
