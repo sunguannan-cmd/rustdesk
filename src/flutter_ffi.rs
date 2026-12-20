@@ -1695,11 +1695,20 @@ pub fn main_get_main_display() -> SyncReturn<String> {
             if let Ok(displays) = crate::display_service::try_get_displays() {
                 // to-do: Need to detect current display index.
                 if let Some(display) = displays.iter().next() {
-                    display_info = serde_json::to_string(&HashMap::from([
-                        ("w", display.width()),
-                        ("h", display.height()),
-                    ]))
-                    .unwrap_or_default();
+                    // uistyle: 附带主屏缩放倍率。macOS 上 display.width() 是
+                    // 物理像素（点数 x 倍率），Flutter 侧要除以 scale 才能得到
+                    // 逻辑分辨率（如 5K 屏 5120x2880 -> 2560x1440），
+                    // 否则自动匹配分辨率会把被控端设成物理最大档。
+                    #[cfg(target_os = "macos")]
+                    let scale = display.scale();
+                    #[cfg(not(target_os = "macos"))]
+                    let scale = 1.0f64;
+                    display_info = serde_json::json!({
+                        "w": display.width(),
+                        "h": display.height(),
+                        "scale": scale,
+                    })
+                    .to_string();
                 }
             }
         }

@@ -2406,6 +2406,7 @@ class UUResolutionsMenuState extends State<UUResolutionsMenu> {
         final display = json.decode(mainDisplay);
         if (display['w'] != null && display['h'] != null) {
           _localResolution = Resolution(display['w'], display['h']);
+          final scale = display['scale'];
           if (isWeb) {
             if (display['scaleFactor'] != null) {
               _localResolution = Resolution(
@@ -2413,6 +2414,14 @@ class UUResolutionsMenuState extends State<UUResolutionsMenu> {
                 (display['h'] / display['scaleFactor']).toInt(),
               );
             }
+          } else if (scale is num && scale > 1) {
+            // uistyle: 桌面端 macOS 返回的是物理像素（已含 Retina 倍率），
+            // 除以 scale 得到逻辑分辨率（5K 屏 5120x2880 -> 2560x1440），
+            // 否则「适应本机分辨率」会算成物理最大档。
+            _localResolution = Resolution(
+              (display['w'] / scale).round(),
+              (display['h'] / scale).round(),
+            );
           }
         }
       } catch (e) {
@@ -2460,6 +2469,8 @@ class UUResolutionsMenuState extends State<UUResolutionsMenu> {
       width: w,
       height: h,
     );
+    // uistyle: 记住这台设备本次手动选择的分辨率，下次连接时自动恢复（UU 逻辑）。
+    await uuSaveResolutionFor(ffi.id, w, h);
     Future.delayed(Duration(seconds: 3), () async {
       final rect = ffiModel.rect;
       if (rect == null) {

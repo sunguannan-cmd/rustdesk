@@ -1628,8 +1628,9 @@ class FfiModel with ChangeNotifier {
   }
 
   /// UU-style "connect and fit": once the peer info (including supported
-  /// resolutions) arrives, pick the resolution closest to the local main
-  /// display and ask the controlled side to switch to it.
+  /// resolutions) arrives, restore the resolution the user last picked for
+  /// this peer; if there is none, pick the resolution closest to the local
+  /// main display and ask the controlled side to switch to it.
   ///
   /// Conservative by design: desktop default session only, keyboard permission
   /// required, local opt-out respected, and never called for cached peer data.
@@ -1641,19 +1642,31 @@ class FfiModel with ChangeNotifier {
       if (ffi.connType != ConnType.defaultConn) return;
       if (isMobile || isWeb) return;
       if (!keyboard) return;
-      if (bind.mainGetLocalOption(key: kOptionAutoFitResolutionOnConnect) ==
-          'N') {
-        return;
-      }
       final displayIdx = _pi.currentDisplay;
       if (displayIdx < 0 || displayIdx >= _pi.displays.length) return;
       final curDisplay = _pi.displays[displayIdx];
       final isVirtual = curDisplay.isVirtualDisplayResolution;
       if (_pi.resolutions.isEmpty && !isVirtual) return;
 
-      final local = _localMainResolution();
-      if (local == null) return;
-      final target = isVirtual ? local : _pickAutoFitResolution(local);
+      Resolution? target;
+      // uistyle: UU 逻辑 —— 上次连接这台设备时手动设置过的分辨率，
+      // 下次连接自动恢复到该分辨率（本机配置按设备 ID 记忆）。
+      final saved = uuSavedResolutionFor(ffi.id);
+      if (saved != null &&
+          (isVirtual ||
+              _pi.resolutions.any((r) =>
+                  r.width == saved.width && r.height == saved.height))) {
+        target = saved;
+      }
+      if (target == null) {
+        if (bind.mainGetLocalOption(key: kOptionAutoFitResolutionOnConnect) ==
+            'N') {
+          return;
+        }
+        final local = _localMainResolution();
+        if (local == null) return;
+        target = isVirtual ? local : _pickAutoFitResolution(local);
+      }
       if (target == null) return;
 
       final scale = curDisplay.scale > 0 ? curDisplay.scale : 1.0;
@@ -1682,7 +1695,14 @@ class FfiModel with ChangeNotifier {
       final display = json.decode(mainDisplay);
       final w = display['w'];
       final h = display['h'];
+      // uistyle: macOS 下 w/h 是物理像素，scale 是 Retina 倍率
+      // （5K 屏：5120x2880 / 2 = 2560x1440 逻辑分辨率）。
+      final scale = display['scale'];
       if (w is int && h is int && w > 0 && h > 0) {
+        if (scale is num && scale > 1) {
+          return Resolution(
+              (w / scale).round(), (h / scale).round());
+        }
         return Resolution(w, h);
       }
     } catch (e) {
@@ -4644,6 +4664,29 @@ class Resolution {
   String toString() {
     return 'Resolution($width,$height)';
   }
+}
+
+/// uistyle: 每设备记忆「上次连接时手动设置的分辨率」（对齐 UU 行为：
+/// 下次连接同一台设备时自动回到上次的分辨率状态）。
+/// 存在本机配置，key 按对端设备 ID 区分，值为逻辑分辨率 "宽x高"。
+String uuLastResolutionKey(String peerId) => 'uu-last-resolution-$peerId';
+
+Resolution? uuSavedResolutionFor(String peerId) {
+  if (peerId.isEmpty) return null;
+  final v = bind.mainGetLocalOption(key: uuLastResolutionKey(peerId));
+  if (v.isEmpty) return null;
+  final parts = v.split('x');
+  if (parts.length != 2) return null;
+  final w = int.tryParse(parts[0]);
+  final h = int.tryParse(parts[1]);
+  if (w == null || h == null || w <= 0 || h <= 0) return null;
+  return Resolution(w, h);
+}
+
+Future<void> uuSaveResolutionFor(String peerId, int w, int h) async {
+  if (peerId.isEmpty || w <= 0 || h <= 0) return;
+  await bind.mainSetLocalOption(
+      key: uuLastResolutionKey(peerId), value: '${w}x$h');
 }
 
 class Features {
