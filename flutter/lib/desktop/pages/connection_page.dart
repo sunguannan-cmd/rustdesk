@@ -15,13 +15,14 @@ import 'package:window_manager/window_manager.dart';
 import 'package:flutter_hbb/models/peer_model.dart';
 import 'package:flutter_hbb/models/ab_model.dart';
 
-import '../../common.dart';
+import '../../common.dart' hide Dialog;
 import '../../common/formatter/id_formatter.dart';
 import '../../common/widgets/peer_tab_page.dart';
 import '../../common/widgets/autocomplete.dart';
 import '../../models/platform_model.dart';
 import '../../desktop/widgets/material_mod_popup_menu.dart' as mod_menu;
 import '../../desktop/widgets/uu_all_devices.dart';
+import '../../desktop/widgets/uu_favorites.dart';
 import '../../desktop/widgets/uu_kit.dart';
 import '../widgets/uu_assist_local_card.dart';
 import '../../utils/wol.dart';
@@ -202,6 +203,10 @@ class ConnectionPage extends StatefulWidget {
   /// 提到 ConnectionPage 一级做互斥状态，左栏点哪一项就切到哪一态。
   static final RxBool showAllDevices = false.obs;
 
+  /// 2026-12-20（fav-1/4）：右栏「收藏设备」独立页。与 showAllDevices 互斥，
+  /// 点左栏「收藏设备」只置这一项为真，高亮才会落在「收藏设备」本身。
+  static final RxBool showFavorites = false.obs;
+
   @override
   State<ConnectionPage> createState() => _ConnectionPageState();
 }
@@ -311,15 +316,84 @@ class _ConnectionPageState extends State<ConnectionPage>
       if (selected != null) {
         return _DeviceDetailPane(key: ValueKey(selected.id), peer: selected);
       }
-      if (ConnectionPage.showAllDevices.value) {
+      // 2026-12-20（fav-1/2/3）：收藏设备独立页。
+      if (ConnectionPage.showFavorites.value) {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const UUContentPadding(
-              child: Padding(
-                padding: EdgeInsets.only(top: 18),
-                child: UUPageTitle('全部设备'),
+            Container(
+              height: 51,
+              padding: const EdgeInsets.symmetric(horizontal: 40),
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                border: Border(
+                    bottom: BorderSide(color: Color(0xFFECECEC), width: 1)),
               ),
+              child: Row(
+                children: [
+                  const Text('收藏设备',
+                      style: TextStyle(
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF191919))),
+                  const Spacer(),
+                  // fav-2：右上「添加收藏设备」120×24 灰胶囊。
+                  SizedBox(
+                    width: 120,
+                    height: 24,
+                    child: Material(
+                      color: const Color(0xFFECECEC),
+                      borderRadius: BorderRadius.circular(6),
+                      child: InkWell(
+                        onTap: () {
+                          ConnectionPage.showFavorites.value = false;
+                          ConnectionPage.showAllDevices.value = true;
+                        },
+                        borderRadius: BorderRadius.circular(6),
+                        child: const Center(
+                          child: Text('添加收藏设备',
+                              style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: Color(0xFF1A1A1A))),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: UUFavoritesPage(
+                onOpen: (peer) {
+                  ConnectionPage.showFavorites.value = false;
+                  stateGlobal.selectedPeer.value = peer;
+                },
+              ),
+            ),
+          ],
+        );
+      }
+      if (ConnectionPage.showAllDevices.value) {
+        // 2026-12-20（all-1）：UU 四页统一 51 高白底页头 + 1px #ECECEC 底线，
+        // 标题 15.5/600 #191919，左右留白 40。不再是 top:18 的裸 UUPageTitle。
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              height: 51,
+              padding: const EdgeInsets.symmetric(horizontal: 40),
+              alignment: Alignment.centerLeft,
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                border: Border(
+                    bottom: BorderSide(color: Color(0xFFECECEC), width: 1)),
+              ),
+              child: const Text('全部设备',
+                  style: TextStyle(
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF191919))),
             ),
             Expanded(
               child: UUAllDevicesPage(
@@ -357,21 +431,23 @@ class _ConnectionPageState extends State<ConnectionPage>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  // 2026-12-20（assist-1）：UU 4.48.4 页头已改白底 51 + #ECECEC，
+                  // 与详情/全部设备/收藏统一；旧灰底 50 #EBEAED 作废。
                   Container(
-                    height: 50,
+                    height: 51,
                     alignment: Alignment.centerLeft,
                     padding: const EdgeInsets.symmetric(horizontal: 40),
                     decoration: const BoxDecoration(
-                      color: Color(0xFFEBEAED),
+                      color: Colors.white,
                       border: Border(
                           bottom:
-                              BorderSide(color: Color(0xFFD9D9D9), width: 1)),
+                              BorderSide(color: Color(0xFFECECEC), width: 1)),
                     ),
                     child: const Text('远程协助',
                         style: TextStyle(
                             fontSize: 15.5,
                             fontWeight: FontWeight.w600,
-                            color: Color(0xFF1A1A1A))),
+                            color: Color(0xFF191919))),
                   ),
                   Expanded(
                     child: SingleChildScrollView(
@@ -479,8 +555,10 @@ class _ConnectionPageState extends State<ConnectionPage>
           Row(
             children: [
               SizedBox(
+                // 2026-12-20（assist-3）：UU 实测输入框 180×32、纯白底、
+                // 1px #EBEBEB 边、圆角 8。
                 width: 180,
-                height: 30,
+                height: 32,
                 child: TextField(
                   controller: fieldTextEditingController,
                   focusNode: _idFocusNode,
@@ -499,15 +577,15 @@ class _ConnectionPageState extends State<ConnectionPage>
                     hintStyle: const TextStyle(
                         fontSize: 13, color: Color(0xFFB0B0B0)),
                     border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(6),
-                      borderSide: const BorderSide(color: Color(0xFFDCDCDC)),
+                      borderRadius: BorderRadius.circular(8),
+                      borderSide: const BorderSide(color: Color(0xFFEBEBEB)),
                     ),
                     enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(6),
-                      borderSide: const BorderSide(color: Color(0xFFDCDCDC)),
+                      borderRadius: BorderRadius.circular(8),
+                      borderSide: const BorderSide(color: Color(0xFFEBEBEB)),
                     ),
                     focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(6),
+                      borderRadius: BorderRadius.circular(8),
                       borderSide:
                           const BorderSide(color: UU.accent, width: 1.2),
                     ),
@@ -722,28 +800,100 @@ class _DeviceDetailPaneState extends State<_DeviceDetailPane> {
 
   Future<void> _renamePeer() async {
     final ctrl = TextEditingController(text: _name);
+    // 2026-12-20（rename-1~6）：UU「修改设备名称」弹窗 392×152、圆角≈16，
+    // 焦点输入框 2px #3378F6 描边，下左「最多 40 字符」+下右计数，
+    // 底部「取消」灰底 /「保存更改」#3378F6 蓝底、24 高。
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('重命名设备'),
-        content: SizedBox(
-          width: 320,
-          child: TextField(
-            controller: ctrl,
-            autofocus: true,
-            maxLength: 32,
-            decoration: const InputDecoration(hintText: '输入新的设备名称'),
-            onSubmitted: (_) => Navigator.pop(ctx, true),
+      builder: (ctx) => Dialog(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        child: SizedBox(
+          width: 392,
+          height: 152,
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(25, 20, 25, 14),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('修改设备名称',
+                    style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF1A1A1A))),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: ctrl,
+                  autofocus: true,
+                  maxLength: 40,
+                  style: const TextStyle(fontSize: 13.5),
+                  decoration: InputDecoration(
+                    isDense: true,
+                    contentPadding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                    hintText: '输入新的设备名称',
+                    counterText: '',
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(6),
+                      borderSide: const BorderSide(color: Color(0xFF3378F6)),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(6),
+                      borderSide:
+                          const BorderSide(color: Color(0xFF3378F6), width: 2),
+                    ),
+                  ),
+                  onSubmitted: (_) => Navigator.pop(ctx, true),
+                ),
+                const SizedBox(height: 4),
+                const Text('最多可输入 40 个字符',
+                    style: TextStyle(fontSize: 11, color: Color(0xFF9A9A9A))),
+                const Spacer(),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    SizedBox(
+                      width: 68,
+                      height: 24,
+                      child: TextButton(
+                        onPressed: () => Navigator.pop(ctx, false),
+                        style: TextButton.styleFrom(
+                          backgroundColor: const Color(0xFFF2F2F2),
+                          foregroundColor: const Color(0xFF1A1A1A),
+                          padding: EdgeInsets.zero,
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(6)),
+                        ),
+                        child: const Text('取消', style: TextStyle(fontSize: 12)),
+                      ),
+                    ),
+                    const SizedBox(width: 11),
+                    SizedBox(
+                      width: 75,
+                      height: 24,
+                      child: TextButton(
+                        onPressed: () => Navigator.pop(ctx, true),
+                        style: TextButton.styleFrom(
+                          backgroundColor: const Color(0xFF3378F6),
+                          foregroundColor: Colors.white,
+                          padding: EdgeInsets.zero,
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(6)),
+                        ),
+                        child: const Text('保存更改',
+                            style: TextStyle(fontSize: 12)),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('取消')),
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('确定')),
-        ],
       ),
     );
     final alias = ctrl.text.trim();
@@ -762,20 +912,85 @@ class _DeviceDetailPaneState extends State<_DeviceDetailPane> {
   }
 
   Future<void> _deletePeer() async {
+    // 2026-12-20（del-1~5）：UU 删除确认 260×219、圆角≈24、底 #EEEDEC，
+    // 左上蓝圆「!」Ø51，标题 18/700，底部「取消」灰 /「确认」#3378F6 胶囊。
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('删除设备'),
-        content: Text('确定从设备列表中删除「$_name」吗？'),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('取消')),
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('删除',
-                  style: TextStyle(color: Color(0xFFE5484D)))),
-        ],
+      builder: (ctx) => Dialog(
+        backgroundColor: const Color(0xFFEEEDEC),
+        elevation: 0,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        child: SizedBox(
+          width: 260,
+          height: 219,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 51,
+                  height: 51,
+                  decoration: const BoxDecoration(
+                      shape: BoxShape.circle, color: Color(0xFF3378F6)),
+                  child: const Center(
+                    child: Text('!',
+                        style: TextStyle(
+                            fontSize: 28,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white)),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                const Text('删除设备',
+                    style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF1A1A1A))),
+                const SizedBox(height: 6),
+                Text('确定删除「$_name」吗？退出登录后将与当前账号解除绑定。',
+                    style: const TextStyle(
+                        fontSize: 14, color: Color(0xFF5A5A5A))),
+                const Spacer(),
+                Row(
+                  children: [
+                    Expanded(
+                      child: SizedBox(
+                        height: 28,
+                        child: TextButton(
+                          onPressed: () => Navigator.pop(ctx, false),
+                          style: TextButton.styleFrom(
+                            backgroundColor: const Color(0xFFE2E2E2),
+                            foregroundColor: const Color(0xFF1A1A1A),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14)),
+                          ),
+                          child: const Text('取消', style: TextStyle(fontSize: 13)),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: SizedBox(
+                        height: 28,
+                        child: TextButton(
+                          onPressed: () => Navigator.pop(ctx, true),
+                          style: TextButton.styleFrom(
+                            backgroundColor: const Color(0xFF3378F6),
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14)),
+                          ),
+                          child: const Text('确认', style: TextStyle(fontSize: 13)),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
     if (ok != true || !mounted) return;
@@ -982,7 +1197,8 @@ class _DeviceDetailPaneState extends State<_DeviceDetailPane> {
                         borderRadius:
                             const BorderRadius.vertical(top: Radius.circular(7)),
                         child: AspectRatio(
-                          aspectRatio: 2.53,
+                          // 2026-12-20（home-6）：UU 实机预览 600×240 = 2.5。
+                          aspectRatio: 2.5,
                           child: Stack(
                             fit: StackFit.expand,
                             children: [
@@ -1058,7 +1274,8 @@ class _DeviceDetailPaneState extends State<_DeviceDetailPane> {
                       Container(
                         height: 51,
                         decoration: const BoxDecoration(
-                          color: Color(0xFFFCFCFC),
+                          // 2026-12-20（home-7）：功能条底 #FCFCFC → #FDFDFD。
+                          color: Color(0xFFFDFDFD),
                           borderRadius:
                               BorderRadius.vertical(bottom: Radius.circular(7)),
                           border: Border(

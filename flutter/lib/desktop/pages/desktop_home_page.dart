@@ -24,6 +24,7 @@ import 'package:window_manager/window_manager.dart';
 import 'package:window_size/window_size.dart' as window_size;
 import '../widgets/button.dart';
 import '../widgets/uu_account.dart';
+import '../widgets/uu_account_popover.dart';
 import '../widgets/uu_kit.dart';
 import '../widgets/uu_permission_guide.dart';
 
@@ -150,6 +151,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                     onTap: () {
                       // uistyle: 照 UU —— 点设备进详情；「全部设备」是另一态，互斥切换。
                       ConnectionPage.showAllDevices.value = false;
+                      ConnectionPage.showFavorites.value = false;
                       stateGlobal.selectedPeer.value =
                           (selected) ? null : peer;
                     },
@@ -291,9 +293,11 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                                 icon: Icons.grid_view_rounded,
                                 leading: const UUFourDotsIcon(size: 17.5),
                                 label: '全部设备',
-                                selected: ConnectionPage.showAllDevices.value,
+                                selected: ConnectionPage.showAllDevices.value &&
+                                    !ConnectionPage.showFavorites.value,
                                 onTap: () {
                                   stateGlobal.selectedPeer.value = null;
+                                  ConnectionPage.showFavorites.value = false;
                                   ConnectionPage.showAllDevices.value = true;
                                 },
                               )),
@@ -318,25 +322,29 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                                     icon: Icons.add, size: 20, iconSize: 13),
                                 label: '开始协助',
                                 selected: !ConnectionPage.showAllDevices.value &&
+                                    !ConnectionPage.showFavorites.value &&
                                     stateGlobal.selectedPeer.value == null,
                                 onTap: () {
                                   ConnectionPage.showAllDevices.value = false;
+                                  ConnectionPage.showFavorites.value = false;
                                   stateGlobal.selectedPeer.value = null;
                                   gFFI.peerTabModel
                                       .setCurrentTab(PeerTabIndex.recent.index);
                                 },
                               )),
-                          // 收藏设备 = 收藏列表
-                          UUNavRow(
+                          // 2026-12-20（fav-4）：收藏设备独立页，高亮落在自身。
+                          Obx(() => UUNavRow(
                             icon: Icons.bookmark_border,
                             leading: const UUBlueGlyph(
                                 icon: Icons.star, size: 17.5, iconSize: 11),
                             label: '收藏设备',
+                            selected: ConnectionPage.showFavorites.value,
                             onTap: () {
                               stateGlobal.selectedPeer.value = null;
-                              ConnectionPage.showAllDevices.value = true;
+                              ConnectionPage.showAllDevices.value = false;
+                              ConnectionPage.showFavorites.value = true;
                             },
-                          ),
+                          )),
                         ],
                       ],
                     ),
@@ -1240,13 +1248,14 @@ class _UUWindowActions extends StatelessWidget {
     // 恒亮：本项目不做深色模式，右上胶囊固定白底（与会话顶栏一致）。
     return Material(
       color: Colors.transparent,
-      // 2026-12-20（U23/U24）实测：32.5 高、底 #F8F8F8 无描边、图标 16 浅灰 #AFAFAF、间距约 24。
+      // 2026-12-20（topright-5）：UU 4.48.4 胶囊实测 167×35、底 #FDFDFD 无描边、
+      // 图标 17–18 墨色 #656565、中心间距 44。铃铛按裁决不加，故只 3 枚。
       child: Container(
-        height: 32.5,
+        height: 35,
         padding: const EdgeInsets.symmetric(horizontal: 4),
         decoration: BoxDecoration(
-          color: const Color(0xFFF8F8F8),
-          borderRadius: BorderRadius.circular(16.25),
+          color: const Color(0xFFFDFDFD),
+          borderRadius: BorderRadius.circular(17.5),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -1273,9 +1282,10 @@ class _UUWindowActions extends StatelessWidget {
       required String tooltip,
       required VoidCallback? onTap}) {
     final child = SizedBox(
-      width: 40,
-      height: 32.5,
-      child: Icon(icon, size: 16, color: const Color(0xFFAFAFAF)),
+      width: 44,
+      height: 35,
+      // 2026-12-20（topright-5）：图标 17.5、墨色 #656565（原 16 / #AFAFAF 偏浅偏小）。
+      child: Icon(icon, size: 17.5, color: const Color(0xFF656565)),
     );
     // 没有功能的占位图标不挂 Tooltip，免得鼠标悬停弹一个空框
     if (onTap == null) return child;
@@ -1300,11 +1310,11 @@ class _UUWindowActions extends StatelessWidget {
       message: loggedIn ? name : '登录',
       waitDuration: const Duration(milliseconds: 400),
       child: InkResponse(
-        onTap: () => _showAccountSheet(context),
+        onTap: () => showUUAccountPopover(context),
         radius: 20,
         child: SizedBox(
-          width: 40,
-          height: 32.5,
+          width: 44,
+          height: 35,
           child: Center(
             child: Container(
               width: 22,
@@ -1335,40 +1345,75 @@ class _UUWindowActions extends StatelessWidget {
   }
 
   Widget _menuEntry(BuildContext context) {
-    return PopupMenuButton<String>(
-      tooltip: '菜单',
-      padding: EdgeInsets.zero,
-      offset: const Offset(0, 46),
-      icon: const SizedBox(
-        width: 40,
-        height: 32.5,
-        child: Icon(Icons.menu, size: 16, color: Color(0xFFAFAFAF)),
-      ),
-      onSelected: (v) {
-        if (v == 'settings') {
+    // 2026-12-20（menu-1/2）：UU 4.48.4 的 ☰ 是 139×165 浮层、圆角≈12、
+    // 底 #F9F8F7 + 投影，六项 + 分隔线，图标 16 黑线 + 文字 15/500。
+    const menuText = TextStyle(fontSize: 15, color: Color(0xFF1A1A1A));
+    void handle(String v) {
+      switch (v) {
+        case 'secure':
+          uuShowPermissionGuide(context);
+          break;
+        case 'settings':
           if (DesktopSettingPage.tabKeys.isNotEmpty) {
             DesktopSettingPage.switch2page(DesktopSettingPage.tabKeys[0]);
           }
-        } else if (v == 'permissions') {
-          // 权限行从左栏撤掉后，这里是唯一的手动入口（首次启动会自动弹一次）
-          uuShowPermissionGuide(context);
-        }
-      },
-      // uistyle 2026-12-14: 只留「设置」和「系统权限」。
-      // 账号信息归头像、退出登录归设置页，关于没有实际内容，都撤掉。
-      itemBuilder: (_) => const [
-        PopupMenuItem(
-          value: 'settings',
+          break;
+        case 'help':
+          launchUrl(Uri.parse('https://uuyc.163.com/'));
+          break;
+        case 'service':
+          launchUrl(Uri.parse('https://uuyc.163.com/'));
+          break;
+        case 'about':
+          showAboutDialog(
+            context: context,
+            applicationName: 'RustDesk',
+            applicationVersion: '1.5.5',
+          );
+          break;
+        case 'update':
+          // 检查更新归设置页的更新入口；此菜单只做跳转。
+          if (DesktopSettingPage.tabKeys.isNotEmpty) {
+            DesktopSettingPage.switch2page(DesktopSettingPage.tabKeys[0]);
+          }
+          break;
+      }
+    }
+
+    Widget item(String value, IconData icon, String label) => PopupMenuItem(
+          value: value,
           height: 36,
-          textStyle: TextStyle(fontSize: 13.5, color: Color(0xFF1A1A1A)),
-          child: Text('设置'),
-        ),
-        PopupMenuItem(
-          value: 'permissions',
-          height: 36,
-          textStyle: TextStyle(fontSize: 13.5, color: Color(0xFF1A1A1A)),
-          child: Text('系统权限'),
-        ),
+          textStyle: menuText,
+          child: Row(
+            children: [
+              Icon(icon, size: 16, color: const Color(0xFF1A1A1A)),
+              const SizedBox(width: 10),
+              Text(label),
+            ],
+          ),
+        );
+
+    return PopupMenuButton<String>(
+      tooltip: '菜单',
+      padding: EdgeInsets.zero,
+      offset: const Offset(-120, 46),
+      color: const Color(0xFFF9F8F7),
+      elevation: 8,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      icon: const SizedBox(
+        width: 44,
+        height: 35,
+        child: Icon(Icons.menu, size: 17.5, color: Color(0xFF656565)),
+      ),
+      onSelected: handle,
+      itemBuilder: (_) => [
+        item('secure', Icons.lock_outlined, '安全锁定'),
+        item('settings', Icons.settings_outlined, '设置'),
+        item('help', Icons.help_outline, '帮助与反馈'),
+        item('service', Icons.headset_mic_outlined, '在线客服'),
+        item('about', Icons.info_outline, '关于'),
+        const PopupMenuDivider(height: 1),
+        item('update', Icons.system_update_outlined, '检查更新'),
       ],
     );
   }

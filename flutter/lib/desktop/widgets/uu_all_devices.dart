@@ -91,12 +91,20 @@ class _UUAllDevicesPageState extends State<UUAllDevicesPage> {
         ? peer.alias
         : (peer.hostname.isNotEmpty ? peer.hostname : peer.id);
     final isLocal = localId.isNotEmpty && peer.id == localId;
+    // 2026-12-20（all_zoom）：UU 实测远端桌面卡高 56、间距 9；本机 mini 与
+    // 手机卡只有 ⓘ，只有「远端桌面」卡才带 ›（RustDesk 无子设备层级，
+    // 这里用「非本机 且 非手机」近似 UU 的远端桌面卡）。
+    final isMobile = _isMobile(peer.platform);
+    final showChevron = !isLocal && !isMobile;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.only(bottom: 9),
       child: UUCard(
-        height: 54,
+        height: 56,
         padding: const EdgeInsets.symmetric(horizontal: 16),
         onTap: () => widget.onOpen(peer),
+        // all-2 / all_zoom-1：底 #FAFAFA + 1px #EBEBEB 边。
+        fillColor: const Color(0xFFFAFAFA),
+        borderColor: const Color(0xFFEBEBEB),
         child: Row(
           children: [
             UUDeviceBadge(platform: peer.platform, online: peer.online),
@@ -108,7 +116,9 @@ class _UUAllDevicesPageState extends State<UUAllDevicesPage> {
                     child: Text(name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: UU.cardName.copyWith(color: UU.fg2(context))),
+                        // all-2：卡名 #191919（原来是 #646464 偏浅）。
+                        style: UU.cardName.copyWith(
+                            color: const Color(0xFF191919))),
                   ),
                   if (isLocal) ...[
                     const SizedBox(width: 6),
@@ -117,8 +127,7 @@ class _UUAllDevicesPageState extends State<UUAllDevicesPage> {
                 ],
               ),
             ),
-            // 右侧：信息入口。UU 在有多台设备时还会补一个「›」，
-            // RustDesk 没有子设备层级，只用 ⓘ 进入详情。
+            // all-3：信息入口 ⓘ 恒定；› 仅远端桌面卡显示。
             InkResponse(
               onTap: () => widget.onOpen(peer),
               radius: 15,
@@ -128,8 +137,10 @@ class _UUAllDevicesPageState extends State<UUAllDevicesPage> {
                     size: 16, color: UU.fg3(context)),
               ),
             ),
-            const SizedBox(width: 2),
-            Icon(Icons.chevron_right, size: 18, color: UU.fg3(context)),
+            if (showChevron) ...[
+              const SizedBox(width: 2),
+              Icon(Icons.chevron_right, size: 18, color: UU.fg3(context)),
+            ],
           ],
         ),
       ),
@@ -138,24 +149,99 @@ class _UUAllDevicesPageState extends State<UUAllDevicesPage> {
 
   Widget _empty(BuildContext context) {
     final loggedIn = gFFI.userModel.isLogin;
-    return Container(
-      margin: const EdgeInsets.only(top: 40),
-      alignment: Alignment.center,
-      child: Column(
-        children: [
-          Icon(Icons.devices_other, size: 44, color: UU.fg3(context)),
-          const SizedBox(height: 12),
-          Text('还没有设备',
-              style: TextStyle(fontSize: 14, color: UU.fg2(context))),
-          const SizedBox(height: 4),
-          Text(
-              loggedIn
-                  ? '在这台机器上登录后，它会自动登记到账号里，其他机器登录同一账号即可看到'
-                  : '登录账号后，你这台机器会自动出现在设备列表里',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12.5, color: UU.fg3(context))),
-        ],
+    // 2026-12-20（empty-1/2）：照 UU 未登录空态 —— 垂直居中、蓝色设备插画 +
+    // 一行说明 +「立即登录」80×28 蓝钮。原先是顶对齐灰图标、无按钮。
+    return SizedBox(
+      height: 360,
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            UUEmptyIllustration(color: UU.accent),
+            const SizedBox(height: 22),
+            Text(
+              loggedIn ? '还没有设备' : '登录后，你的设备会自动出现在这里',
+              style: const TextStyle(
+                  fontSize: 15, fontWeight: FontWeight.w500, color: Color(0xFF191919)),
+            ),
+            const SizedBox(height: 16),
+            if (!loggedIn)
+              SizedBox(
+                width: 80,
+                height: 28,
+                child: Material(
+                  color: const Color(0xFF447BF1),
+                  borderRadius: BorderRadius.circular(6),
+                  child: InkWell(
+                    onTap: () => loginDialog(),
+                    borderRadius: BorderRadius.circular(6),
+                    child: const Center(
+                      child: Text('立即登录',
+                          style: TextStyle(fontSize: 13, color: Colors.white)),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
+}
+
+/// 空态插画：一只打开的箱子 + 上浮设备，照 UU 空态的蓝色调。
+/// 用自绘而不是图片资源，避免引入二进制资源。
+class UUEmptyIllustration extends StatelessWidget {
+  final Color color;
+  const UUEmptyIllustration({required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 104,
+      height: 78,
+      child: CustomPaint(painter: _EmptyBoxPainter(color)),
+    );
+  }
+}
+
+class _EmptyBoxPainter extends CustomPainter {
+  final Color color;
+  _EmptyBoxPainter(this.color);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.4
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final w = size.width, h = size.height;
+    // 盖子（斜开的矩形）
+    canvas.save();
+    canvas.translate(w * 0.5, h * 0.30);
+    canvas.rotate(-0.18);
+    canvas.drawRect(Rect.fromLTWH(-w * 0.28, -h * 0.13, w * 0.56, h * 0.22), p);
+    canvas.restore();
+    // 箱体
+    final box = Path()
+      ..moveTo(w * 0.16, h * 0.46)
+      ..lineTo(w * 0.84, h * 0.46)
+      ..lineTo(w * 0.76, h * 0.88)
+      ..lineTo(w * 0.24, h * 0.88)
+      ..close();
+    canvas.drawPath(box, p);
+    canvas.drawLine(Offset(w * 0.5, h * 0.46), Offset(w * 0.5, h * 0.88), p);
+    // 上浮的小设备（显示器）
+    canvas.drawRRect(
+        RRect.fromRectAndRadius(
+            Rect.fromLTWH(w * 0.40, h * 0.04, w * 0.20, h * 0.16),
+            const Radius.circular(3)),
+        p..color = color.withOpacity(0.75));
+    canvas.drawLine(Offset(w * 0.5, h * 0.20), Offset(w * 0.5, h * 0.28), p);
+  }
+
+  @override
+  bool shouldRepaint(covariant _EmptyBoxPainter old) => old.color != color;
 }

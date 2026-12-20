@@ -1169,27 +1169,34 @@ class _UUControlCenterPanelState extends State<_UUControlCenterPanel> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (var i = 0; i < entries.length; i++)
+          // 2026-12-20（cc-1）：UU 实机顺序是「显示屏 1 → 切换下一个屏幕 → 分隔线
+          // → 画质/窗口/声音/安全/外设/工具/更多 → 分隔线 → 进入全屏幕 → 退出远控」。
+          // 原来「切换下一个屏幕」排在 8 项之后，这里移到显示屏项之后。
+          for (var i = 0; i < entries.length; i++) ...[
             _UUGroupRow(
               title: titles[i],
               icon: entries[i].icon,
               active: _hover == i,
               onTap: () => setState(() => _hover = (_hover == i ? -1 : i)),
             ),
+            if (i == 0) ...[
+              _UURow(
+                title: '切换下一个屏幕',
+                icon: Icons.swap_horiz,
+                enabled: canSwitchDisplay,
+                onHover: () => setState(() => _hover = -1),
+                onTap: () {
+                  widget.closePanel();
+                  widget.ffi.shortcutModel
+                      .onTriggered(kShortcutActionSwitchDisplayNext);
+                },
+              ),
+              const _UUDivider(),
+            ],
+          ],
+          // cc-3：UU 4.48.4 文案为「进入全屏幕」。
           _UURow(
-            title: '切换下一个屏幕',
-            icon: Icons.swap_horiz,
-            enabled: canSwitchDisplay,
-            onHover: () => setState(() => _hover = -1),
-            onTap: () {
-              widget.closePanel();
-              widget.ffi.shortcutModel
-                  .onTriggered(kShortcutActionSwitchDisplayNext);
-            },
-          ),
-          const _UUDivider(),
-          _UURow(
-            title: '进入全屏',
+            title: '进入全屏幕',
             icon: Icons.fullscreen,
             onHover: () => setState(() => _hover = -1),
             onTap: () {

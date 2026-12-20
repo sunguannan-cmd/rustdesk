@@ -259,6 +259,10 @@ class UUCard extends StatelessWidget {
   final double? height;
   final VoidCallback? onTap;
   final bool hoverable;
+  /// 2026-12-20：全部设备列表卡实测底 #FAFAFA（比通用 #F1F3F5 更浅），
+  /// 允许调用方覆盖，避免把其它 UUCard 一并改掉。
+  final Color? fillColor;
+  final Color? borderColor;
 
   const UUCard({
     Key? key,
@@ -267,6 +271,8 @@ class UUCard extends StatelessWidget {
     this.height,
     this.onTap,
     this.hoverable = true,
+    this.fillColor,
+    this.borderColor,
   }) : super(key: key);
 
   @override
@@ -275,9 +281,9 @@ class UUCard extends StatelessWidget {
       height: height,
       padding: padding,
       decoration: BoxDecoration(
-        color: UU.fill(context),
+        color: fillColor ?? UU.fill(context),
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: UU.border(context), width: 1),
+        border: Border.all(color: borderColor ?? UU.border(context), width: 1),
       ),
       child: child,
     );
