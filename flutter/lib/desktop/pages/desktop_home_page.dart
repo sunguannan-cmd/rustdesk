@@ -24,7 +24,6 @@ import 'package:window_size/window_size.dart' as window_size;
 import '../widgets/button.dart';
 import '../widgets/uu_account.dart';
 import '../widgets/uu_account_popover.dart';
-import '../widgets/uu_cast_popover.dart';
 import '../widgets/uu_more_menu.dart';
 import '../widgets/uu_kit.dart';
 import '../widgets/uu_permission_guide.dart';
@@ -1265,16 +1264,14 @@ class _UUWindowActions extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            // uistyle 2026-12-14: 这个位置只留图标，不绑功能 ——
-            // 连过哪些设备在左栏已经能看，用户另有用途，先当占位。
+            // uistyle 2026-12-14: 这个位置只留图标，不绑功能。
             // 2026-12-20（U23）：图标造型按 UU 实机改为叠窗。
-            // 2026-12-20（cast-1~5）：叠窗图标点开「无线副屏」浮层（叠窗本体按
-            // topright-1 裁决不改）；铃铛按 topright-2 裁决不加。
+            // 2026-12-21：无线副屏功能整体删除（含浮层），此图标恢复为纯占位。
             _actionIcon(
               context,
               icon: Icons.filter_none,
-              tooltip: '无线副屏',
-              onTap: () => showUUCastPopover(context),
+              tooltip: '',
+              onTap: null,
             ),
             _accountEntry(context),
             _menuEntry(context),

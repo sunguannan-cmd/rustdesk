@@ -3,10 +3,10 @@ import 'package:flutter_hbb/desktop/pages/desktop_setting_page.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'uu_permission_guide.dart';
+import 'uu_virtual_session.dart';
 import 'uu_settings_dialog.dart';
 
-/// 2026-12-21：右上 ☰ 菜单改为锚定浮层（右对齐胶囊、top: 48），与头像/无线副屏
-/// 浮层一致。原先用 PopupMenuButton + offset(-120, 46)，菜单被整体左移、偏离按钮。
+/// 2026-12-21：右上 ☰ 菜单改为锚定浮层（右对齐胶囊、top: 48），与头像浮层一致。原先用 PopupMenuButton + offset(-120, 46)，菜单被整体左移、偏离按钮。
 void showUUMoreMenu(BuildContext context) {
   void handle(String v) {
     switch (v) {
@@ -35,6 +35,10 @@ void showUUMoreMenu(BuildContext context) {
         if (DesktopSettingPage.tabKeys.isNotEmpty) {
           DesktopSettingPage.switch2page(DesktopSettingPage.tabKeys[0]);
         }
+        break;
+      case 'preview':
+        // 2026-12-21：虚拟连接（未连接时预览会话内全部菜单）。
+        showUUVirtualSession(context);
         break;
     }
   }
@@ -79,6 +83,7 @@ class _UUMoreMenu extends StatelessWidget {
     ['service', '在线客服'],
     ['about', '关于'],
     ['update', '检查更新'],
+    ['preview', '虚拟连接预览'],
   ];
   static const _icons = <String, IconData>{
     'secure': Icons.lock_outlined,
@@ -87,6 +92,7 @@ class _UUMoreMenu extends StatelessWidget {
     'service': Icons.headset_mic_outlined,
     'about': Icons.info_outline,
     'update': Icons.system_update_outlined,
+    'preview': Icons.play_circle_outline,
   };
 
   @override
@@ -115,6 +121,12 @@ class _UUMoreMenu extends StatelessWidget {
           ),
         );
 
+    const sep = Padding(
+      padding: EdgeInsets.symmetric(horizontal: 12),
+      child: Divider(height: 1, color: Color(0xFFE6E4E1)),
+    );
+    const mainKeys = ['secure', 'settings', 'help', 'service', 'about'];
+
     return Material(
       color: const Color(0xFFF9F8F7),
       elevation: 8,
@@ -128,13 +140,13 @@ class _UUMoreMenu extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              for (final it in _items.where((e) => e[0] != 'update'))
+              for (final it in _items.where((e) => mainKeys.contains(e[0])))
                 row(it[0], it[1]),
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 12),
-                child: Divider(height: 1, color: Color(0xFFE6E4E1)),
-              ),
+              sep,
               for (final it in _items.where((e) => e[0] == 'update'))
+                row(it[0], it[1]),
+              sep,
+              for (final it in _items.where((e) => e[0] == 'preview'))
                 row(it[0], it[1]),
             ],
           ),
