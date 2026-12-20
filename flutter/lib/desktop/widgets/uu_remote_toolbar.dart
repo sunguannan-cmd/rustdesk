@@ -9,6 +9,7 @@ import 'package:flutter_hbb/common/widgets/keyboard_shortcuts/shortcut_constants
 import 'package:flutter_hbb/common/widgets/toolbar.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/desktop/widgets/remote_toolbar.dart';
+import 'package:flutter_hbb/desktop/widgets/uu_settings_dialog.dart';
 import 'package:flutter_hbb/models/chat_model.dart';
 import 'package:flutter_hbb/models/model.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
@@ -2057,6 +2058,48 @@ class _UUPeripheralPanel extends StatelessWidget {
     final showKb = ffi.connType == ConnType.defaultConn && !hideKb;
     final kb = UUKeyboardMenu(id: id, ffi: ffi);
     final children = <Widget>[];
+    // cc-5：UU 外设子面板前置三项（对齐官方 2026-08-25 改版）。
+    //   「发送系统快捷键到被控端」——复用原生 allow_swap_key 会话开关：
+    //   Mac 控非 Mac 时它就是「把系统快捷键传过去」的语义；
+    //   另两项跳 UU 设置窗的键盘 tab。不引入不存在的 option key。
+    children.add(const _UUSectionTitle('键盘'));
+    if (showKb &&
+        ((isMacOS && ffi.ffiModel.pi.platform != kPeerPlatformMacOS) ||
+            (!isMacOS && ffi.ffiModel.pi.platform == kPeerPlatformMacOS))) {
+      final option = 'allow_swap_key';
+      final value = bind.sessionGetToggleOptionSync(
+          sessionId: ffi.sessionId, arg: option);
+      children.add(CkbMenuButton(
+        value: value,
+        onChanged: ffi.ffiModel.viewOnly
+            ? null
+            : (v) {
+                if (v != null) {
+                  bind.sessionToggleOption(sessionId: ffi.sessionId, value: option);
+                }
+              },
+        ffi: ffi,
+        child: const Text('发送系统快捷键到被控端'),
+      ));
+    }
+    children.add(_UURow(
+      title: '配置快捷键',
+      icon: Icons.keyboard,
+      onTap: () {
+        onClose();
+        showUUSettingsDialog(context, initialTab: 2);
+      },
+    ));
+    if (isMacOS && ffi.ffiModel.pi.platform == kPeerPlatformMacOS) {
+      children.add(_UURow(
+        title: '配置 macOS 按键映射',
+        icon: Icons.keyboard_alt_outlined,
+        onTap: () {
+          onClose();
+          showUUSettingsDialog(context, initialTab: 2);
+        },
+      ));
+    }
     if (showKb) {
       children.add(const _UUSectionTitle('键盘与鼠标'));
       for (final w in kb.buildMenuItems()) {

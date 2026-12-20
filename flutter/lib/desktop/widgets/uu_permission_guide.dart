@@ -183,69 +183,124 @@ class _UUPermissionGuideDialogState extends State<UUPermissionGuideDialog> {
 
   @override
   Widget build(BuildContext context) {
-    // uistyle 2026-12-14: 字号/颜色全部改成 UU 首页那一套（见 uu_kit.dart 的 UU 常量），
-    // 之前标题 18、正文 13.5 比首页大一号，橙黄 #D9902B 也和整体不搭。
+    // uistyle 2026-12-20: 按 UU 官方帮助中心原图（1270×865）对齐：
+    //   perm-1 两栏（左系统设置示意图 + 右权限项）
+    //   perm-2 顶部两枚蓝勾摘要胶囊
+    //   perm-3 权限项 = 圆角图标 + 名称 + 一句因果说明 + 右侧状态
+    //   perm-4 「去开启」暂缓保留（用户裁决）
+    //   perm-5 底部「取消 / 允许被控」
+    //   perm-6 宽度保持 440 不变
     const green = Color(0xFF34C759);
-    final fg = UU.fg(context);      // 首页正文色 14.5 号字用这个
-    final fg2 = UU.fg2(context);    // 说明文字 12.5 号字用这个
-    final accent = UU.accent;       // 待处理状态统一用主色蓝，不再用橙黄
+    final fg = UU.fg(context);
+    final fg2 = UU.fg2(context);
+    final accent = UU.accent;
 
+    Widget summaryChip({required String label, required bool ok}) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+        decoration: BoxDecoration(
+          color: ok ? green.withOpacity(0.10) : UU.fill(context),
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(ok ? Icons.check_circle : Icons.radio_button_unchecked,
+                size: 12, color: ok ? green : UU.fg3(context)),
+            const SizedBox(width: 4),
+            Text(label,
+                style: TextStyle(fontSize: 11, color: ok ? green : fg2)),
+          ],
+        ),
+      );
+    }
+
+    // 权限项：圆角图标 + 名称 + 一句因果说明 + 右侧状态（perm-3）
     Widget row({
       required IconData icon,
       required String title,
       required String desc,
       required bool ok,
-      required VoidCallback? onTap,
+      VoidCallback? onTap,
       bool dimmed = false,
     }) {
       return Container(
-        margin: const EdgeInsets.only(top: 8),
-        padding: const EdgeInsets.fromLTRB(14, 11, 10, 11),
+        margin: const EdgeInsets.only(top: 7),
+        padding: const EdgeInsets.fromLTRB(9, 8, 8, 8),
         decoration: BoxDecoration(
           color: UU.fill(context),
           borderRadius: BorderRadius.circular(10),
         ),
         child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            Icon(icon,
-                size: 19,
-                color: ok ? green : (dimmed ? UU.fg3(context) : accent)),
-            const SizedBox(width: 12),
+            Container(
+              width: 26,
+              height: 26,
+              decoration: BoxDecoration(
+                color: (ok ? green : (dimmed ? UU.fg3(context) : accent))
+                    .withOpacity(0.12),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Icon(icon,
+                  size: 15,
+                  color: ok ? green : (dimmed ? UU.fg3(context) : accent)),
+            ),
+            const SizedBox(width: 8),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(title,
                       style: TextStyle(
-                          fontSize: 14.5,
-                          fontWeight: FontWeight.w500,
-                          color: fg)),
+                          fontSize: 12.5, fontWeight: FontWeight.w500, color: fg)),
                   const SizedBox(height: 2),
                   Text(desc,
-                      style: TextStyle(
-                          fontSize: 12.5, height: 1.4, color: fg2)),
+                      style: TextStyle(fontSize: 10.5, height: 1.35, color: fg2)),
                 ],
               ),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 4),
             if (ok)
-              Row(children: [
-                const Icon(Icons.check_circle, size: 14, color: green),
-                const SizedBox(width: 4),
-                Text('已授权',
-                    style: TextStyle(fontSize: 12.5, color: green)),
-              ])
+              const Icon(Icons.check_circle, size: 14, color: green)
             else
+              // perm-4 暂缓：保留「去开启」
               TextButton(
                 onPressed: onTap,
                 style: TextButton.styleFrom(
                   foregroundColor: dimmed ? fg2 : accent,
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  minimumSize: const Size(0, 32),
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  minimumSize: const Size(0, 26),
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
-                child: const Text('去开启', style: TextStyle(fontSize: 13)),
+                child: const Text('去开启', style: TextStyle(fontSize: 11)),
               ),
+          ],
+        ),
+      );
+    }
+
+    // 左侧蓝框示意图：静态演示系统设置里怎么勾选（UU 原图左栏）
+    Widget sketch() {
+      return Container(
+        width: 132,
+        padding: const EdgeInsets.fromLTRB(8, 8, 8, 10),
+        decoration: BoxDecoration(
+          color: const Color(0xFFF2F6FF),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: accent.withOpacity(0.35)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('系统设置',
+                style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 6),
+            _sketchLine('隐私与安全性', green, fg2),
+            const SizedBox(height: 4),
+            _sketchLine('辅助功能', green, fg2),
+            const SizedBox(height: 4),
+            _sketchLine('录屏与系统录音', green, fg2),
           ],
         ),
       );
@@ -260,130 +315,175 @@ class _UUPermissionGuideDialogState extends State<UUPermissionGuideDialog> {
       contentPadding: EdgeInsets.zero,
       content: Container(
         width: 440,
-        padding: const EdgeInsets.fromLTRB(24, 20, 24, 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                      widget.firstTime
-                          ? (isMacOS ? '开启系统权限' : '开启系统服务')
-                          : (isMacOS ? '系统权限配置' : '系统服务配置'),
-                      style: TextStyle(
-                          fontSize: 15.5,
-                          fontWeight: FontWeight.w600,
-                          color: fg)),
-                ),
-                InkResponse(
-                  onTap: () => Navigator.pop(context),
-                  radius: 16,
-                  child: Icon(Icons.close, size: 17, color: fg2),
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 14),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                        widget.firstTime
+                            ? (isMacOS ? '开启系统权限' : '开启系统服务')
+                            : (isMacOS ? '系统权限配置' : '系统服务配置'),
+                        style: TextStyle(
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w600,
+                            color: fg)),
+                  ),
+                  InkResponse(
+                    onTap: () => Navigator.pop(context),
+                    radius: 16,
+                    child: Icon(Icons.close, size: 17, color: fg2),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 5),
+              Text(
+                isMacOS
+                    ? '请前往系统设置 -「隐私与安全性」开启以下权限，以使用完整功能。'
+                    : '让它作为系统服务常驻，开机自启、桌面会话不被系统休眠打断。装好后需要重启本应用。',
+                style: TextStyle(fontSize: 12, color: fg2, height: 1.5),
+              ),
+              // perm-2 顶部摘要胶囊
+              if (isMacOS) ...[
+                const SizedBox(height: 9),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    summaryChip(
+                        label: '允许观看本设备屏幕', ok: !_st.missScreen),
+                    summaryChip(label: '允许控制本设备', ok: !_st.missAccess),
+                  ],
                 ),
               ],
-            ),
-            const SizedBox(height: 8),
-            Text(
-              isMacOS
-                  ? '让远端看到并操作这台 Mac，需要下面两项权限。勾选后要重启本应用才会生效。'
-                  : '让它作为系统服务常驻，开机自启、桌面会话不被系统休眠打断。装好后需要重启本应用。',
-              style: TextStyle(fontSize: 12.5, color: fg2, height: 1.6),
-            ),
-            // macOS：辅助功能管操作、屏幕录制管画面，两项都是 macOS 独有的授权；
-            // Windows/Linux 没有这两类权限，不能把它们当成「已授权」展示，
-            // 否则会显示两颗绿勾，等于谎报状态。
-            if (isMacOS) ...[
-              row(
-                icon: Icons.keyboard,
-                title: '辅助功能',
-                desc: '授权后远端键鼠才能操作这台 Mac',
-                ok: !_st.missAccess,
-                onTap: _openAccessibility,
-              ),
-              row(
-                icon: Icons.monitor,
-                title: '屏幕录制',
-                desc: '授权后远端才能看到这台 Mac 的画面',
-                ok: !_st.missScreen,
-                onTap: _openScreenRecording,
-              ),
-              if (_st.missInput || _st.missService) ...[
-                const SizedBox(height: 12),
-                Text('另外还需要', style: TextStyle(fontSize: 12.5, color: fg2)),
-                if (_st.missInput)
-                  row(
-                    icon: Icons.settings_remote,
-                    title: '输入监控',
-                    desc: 'Mac 控 Mac 时，把系统快捷键传到远端',
-                    ok: false,
-                    dimmed: true,
-                    onTap: _openInputMonitoring,
-                  ),
-                if (_st.missService)
-                  row(
-                    icon: Icons.dns_outlined,
-                    title: '系统服务 · 开机自启',
-                    desc: '让它作为服务常驻，不被系统休眠打断',
-                    ok: false,
-                    dimmed: true,
-                    onTap: () => bind.mainIsInstalledDaemon(prompt: true),
-                  ),
-              ],
-            ] else if (_st.missService)
-              row(
-                icon: Icons.dns_outlined,
-                title: '系统服务 · 开机自启',
-                desc: '让它作为服务常驻，开机自动运行',
-                ok: false,
-                onTap: () => bind.mainIsInstalledDaemon(prompt: true),
-              ),
-            if (isMacOS) ...[
+              // perm-1 两栏：左示意图 + 右两项权限
               const SizedBox(height: 10),
-              Text(
-                '若系统设置列表里没有本应用，点「去开启」跳到对应页面后，把 RustDesk 拖进列表再勾选。',
-                style: TextStyle(fontSize: 12.5, color: UU.fg3(context), height: 1.5),
-              ),
-            ],
-            if (widget.firstTime) ...[
-              const SizedBox(height: 4),
-              Text(
-                '以后想再处理，从右上角 ☰ 菜单 → 系统权限 打开。',
-                style: TextStyle(fontSize: 12.5, color: UU.fg3(context), height: 1.5),
-              ),
-            ],
-            const SizedBox(height: 12),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  style: TextButton.styleFrom(foregroundColor: fg2),
-                  child: const Text('稍后', style: TextStyle(fontSize: 13.5)),
+              if (isMacOS)
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    sketch(),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          row(
+                            icon: Icons.keyboard,
+                            // sys-1 文案对齐官方「辅助功能」
+                            title: '辅助功能',
+                            desc: '授权后，远程时方可支持使用键鼠控制本设备。',
+                            ok: !_st.missAccess,
+                            onTap: _openAccessibility,
+                          ),
+                          row(
+                            icon: Icons.monitor,
+                            // sys-1 文案对齐官方「录屏与系统录音」
+                            title: '录屏与系统录音',
+                            desc: '授权后重启本应用，远程时方可支持观看本设备屏幕。',
+                            ok: !_st.missScreen,
+                            onTap: _openScreenRecording,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                )
+              else if (_st.missService)
+                row(
+                  icon: Icons.dns_outlined,
+                  title: '系统服务 · 开机自启',
+                  desc: '让它作为服务常驻，开机自动运行',
+                  ok: false,
+                  onTap: () => bind.mainIsInstalledDaemon(prompt: true),
                 ),
-                const SizedBox(width: 6),
-                FilledButton(
-                  onPressed: () {
-                    Navigator.pop(context);
-                    _restartApp();
-                  },
-                  style: FilledButton.styleFrom(
-                    backgroundColor: accent,
-                    foregroundColor: Colors.white,
-                    minimumSize: const Size(0, 36),
-                    padding: const EdgeInsets.symmetric(horizontal: 18),
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8)),
-                  ),
-                  child:
-                      const Text('重启生效', style: TextStyle(fontSize: 13.5)),
+              // sys-2 输入监控：官方帮助页列为第三项，始终展示
+              if (isMacOS) ...[
+                const SizedBox(height: 7),
+                row(
+                  icon: Icons.settings_remote,
+                  title: '输入监控',
+                  desc: 'Mac 控 Mac 时，把系统快捷键传到远端',
+                  ok: !_st.missInput,
+                  onTap: _openInputMonitoring,
                 ),
               ],
-            ),
-          ],
+              if (_st.missService && isMacOS) ...[
+                const SizedBox(height: 7),
+                row(
+                  icon: Icons.dns_outlined,
+                  title: '系统服务 · 开机自启',
+                  desc: '让它作为服务常驻，不被系统休眠打断',
+                  ok: false,
+                  dimmed: true,
+                  onTap: () => bind.mainIsInstalledDaemon(prompt: true),
+                ),
+              ],
+              const SizedBox(height: 8),
+              Text(
+                '若系统设置列表里没有本应用，点「去开启」跳到对应页面后，把本应用拖进列表再勾选；授权后需重启生效。',
+                style:
+                    TextStyle(fontSize: 11, color: UU.fg3(context), height: 1.45),
+              ),
+              if (widget.firstTime) ...[
+                const SizedBox(height: 3),
+                Text(
+                  '以后想再处理，从右上角 ☰ 菜单 → 系统权限 打开。',
+                  style: TextStyle(
+                      fontSize: 11, color: UU.fg3(context), height: 1.45),
+                ),
+              ],
+              const SizedBox(height: 10),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    style: TextButton.styleFrom(foregroundColor: fg2),
+                    child: const Text('取消', style: TextStyle(fontSize: 13)),
+                  ),
+                  const SizedBox(width: 6),
+                  FilledButton(
+                    onPressed: () {
+                      Navigator.pop(context);
+                      _restartApp();
+                    },
+                    style: FilledButton.styleFrom(
+                      backgroundColor: accent,
+                      foregroundColor: Colors.white,
+                      minimumSize: const Size(0, 34),
+                      padding: const EdgeInsets.symmetric(horizontal: 18),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8)),
+                    ),
+                    child: const Text('允许被控',
+                        style: TextStyle(fontSize: 13)),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
+}
+
+Widget _sketchLine(String label, Color colour, Color fg2) {
+  return Row(
+    children: [
+      Icon(Icons.check_box, size: 11, color: colour),
+      const SizedBox(width: 4),
+      Expanded(
+        child: Text(label,
+            style: TextStyle(fontSize: 9.5, color: fg2),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis),
+      ),
+    ],
+  );
 }

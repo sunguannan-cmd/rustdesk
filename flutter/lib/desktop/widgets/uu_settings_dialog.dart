@@ -150,8 +150,17 @@ class _UUSettingsDialogState extends State<UUSettingsDialog> {
           _RowData('被远程协助时允许文件互传', '', false),
         ]);
       case 2:
+        // cc-6：按 UU 官方键盘设置页三组重排（2026-08-25 改版手册）。
         return const _List(rows: [
-          _RowData('仅控制端和对方快捷键', '当前暂无设置 · 添加远程快捷键', null),
+          _RowData('仅控制端响应的快捷键', '添加', null,
+              group: '仅控制端响应的快捷键'),
+          _RowData('Ctrl + Alt + F', '进入/退出全屏幕', null),
+          _RowData('远控 macOS 按键映射', '还原默认按键', null,
+              group: '远控 macOS 按键映射'),
+          _RowData('Win 键', '⌘ Command', null),
+          _RowData('Alt 键', '⌥ Option', null),
+          _RowData('Ctrl 键', '^ Control', null),
+          _RowData('功能快捷键', '还原默认按键', null, group: '功能快捷键'),
           _RowData('切换上一个屏幕', '', null),
           _RowData('切换下一个屏幕', '', null),
           _RowData('显示/隐藏悬浮球', '', null),
@@ -182,7 +191,8 @@ class _RowData {
   final String title;
   final String sub;
   final bool? toggle;
-  const _RowData(this.title, this.sub, this.toggle);
+  final String? group;
+  const _RowData(this.title, this.sub, this.toggle, {this.group});
 }
 
 class _List extends StatelessWidget {
@@ -204,7 +214,21 @@ class _List extends StatelessWidget {
             const Divider(height: 1, color: Color(0xFFECECEC)),
         itemBuilder: (ctx, i) {
           final r = rows[i];
-          return SizedBox(
+          final showGroup = r.group != null &&
+              (i == 0 || rows[i - 1].group != r.group);
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (showGroup)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(0, 12, 0, 6),
+                  child: Text(r.group!,
+                      style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF2E6BE8))),
+                ),
+              SizedBox(
             height: 54,
             child: Row(
               children: [
@@ -231,6 +255,8 @@ class _List extends StatelessWidget {
                           fontSize: 12.5, color: Color(0xFF5A5A5A))),
               ],
             ),
+              ),
+            ],
           );
         },
       ),

@@ -2353,7 +2353,19 @@ class UUResolutionsMenuState extends State<UUResolutionsMenu> {
             _customResolutionMenuButton(context, isVirtualDisplay),
             _menuDivider(showOriginalBtn, showFitLocalBtn, isVirtualDisplay),
           ] +
-          _supportedResolutionMenuButtons(),
+          _supportedResolutionMenuButtons() +
+          // res-1/res-2（2026-12-20）：UU 官方帮助页在分辨率列表下方给一句提示：
+          // 非 Mac 内建屏部分分辨率受系统限制无法设置，并列出示例档 + 切屏快捷键。
+          [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(22, 8, 18, 6),
+              child: Text(
+                '因系统限制，非 Mac 内建屏部分分辨率无法设置（如 2560×1600 / 2048×1280 HiDPI / 1920×1200）。可使用 Ctrl+Alt+←/→ 快速切换屏幕。',
+                style:
+                    TextStyle(fontSize: 11, height: 1.45, color: Colors.grey),
+              ),
+            ),
+          ],
       child: Text(translate("Resolution")),
     );
   }
