@@ -667,6 +667,9 @@ class _DeviceDetailPaneState extends State<_DeviceDetailPane> {
   // 2026-12-20（U25）：与左栏共用同一取名规则（alias > hostname > id，含地址簿别名）。
   String get _name => uuPeerDisplayName(widget.peer);
 
+  /// 当前选中的是不是本机。本机不允许「进入桌面」/文件传输/端口映射等任何自连操作。
+  bool get _isLocal => uuIsLocalPeer(widget.peer);
+
   /// 远程开机：输入被控机网卡 MAC，向局域网发魔术包（需被控机已开启 WOL）。
   Future<void> _wakeOnLanDialog() async {
     final id = widget.peer.id;
@@ -747,8 +750,13 @@ class _DeviceDetailPaneState extends State<_DeviceDetailPane> {
     bcCtrl.dispose();
   }
 
-  void _connectDesktop() =>
-      connect(context, widget.peer.id, loginMethod: 'password');
+  void _connectDesktop() {
+    if (_isLocal) {
+      showToast('不能远程连接本机');
+      return;
+    }
+    connect(context, widget.peer.id, loginMethod: 'password');
+  }
 
   // uistyle: 四连快捷复用 RustDesk 既有能力，不做假入口。
   // 「观看模式」没有对应的只读连接参数，用「摄像头」(isViewCamera) 顶上，
@@ -759,6 +767,10 @@ class _DeviceDetailPaneState extends State<_DeviceDetailPane> {
   // 置 forceRelay），再按 desktopType 分发到 connectMainDesktop。绕过它的话，
   // 走中继或需要 ID 重定向的设备会连不上。
   void _connectMode({bool file = false, bool tunnel = false}) {
+    if (_isLocal) {
+      showToast('不能远程连接本机');
+      return;
+    }
     connect(
       context,
       widget.peer.id,
@@ -1094,7 +1106,20 @@ class _DeviceDetailPaneState extends State<_DeviceDetailPane> {
     }
 
     // 2026-12-20（U16）：「进入桌面 →」白字 15/600、无底、水平居中、距预览底 36。
-    Widget enterButton() => InkWell(
+    Widget enterButton() => _isLocal
+        ? const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            child: Text(
+              '当前设备',
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                color: Colors.white,
+                shadows: [Shadow(color: Colors.black45, blurRadius: 10)],
+              ),
+            ),
+          )
+        : InkWell(
           onTap: _connectDesktop,
           borderRadius: BorderRadius.circular(8),
           child: Padding(
@@ -1141,6 +1166,10 @@ class _DeviceDetailPaneState extends State<_DeviceDetailPane> {
                   color: Color(0xFF0A0A0A)),
             ),
           ),
+          if (_isLocal) ...[
+            const SizedBox(width: 8),
+            const UUTag('本机'),
+          ],
           const SizedBox(width: 27),
           PopupMenuButton<String>(
             tooltip: '',
@@ -1296,19 +1325,27 @@ class _DeviceDetailPaneState extends State<_DeviceDetailPane> {
                             // 右侧不再放「更多」格子 —— 弹层一并砍掉。
                             // 四项始终可点：在线状态误判时也能手动发起。
                             // 2026-12-20（filetrans-1/2/3）：UU 视觉外壳 + 真实传输入口。
-                            barItem(Icons.folder_outlined, '文件传输',
-                                () => showUUFileTransferDialog(context,
-                                    onRealTransfer: () =>
-                                        _connectMode(file: true))),
+                            barItem(
+                                Icons.folder_outlined,
+                                '文件传输',
+                                _isLocal
+                                    ? null
+                                    : () => showUUFileTransferDialog(context,
+                                        onRealTransfer: () =>
+                                            _connectMode(file: true))),
                             barItem(Icons.play_circle_outline, '观看模式',
-                                _connectViewOnly),
+                                _isLocal ? null : _connectViewOnly),
                             // 2026-12-20（portmap-1/2）：UU 视觉外壳 + 真实隧道入口。
-                            barItem(Icons.settings_ethernet, '端口映射',
-                                () => showUUPortMapDialog(context,
-                                    onRealTunnel: () =>
-                                        _connectMode(tunnel: true))),
+                            barItem(
+                                Icons.settings_ethernet,
+                                '端口映射',
+                                _isLocal
+                                    ? null
+                                    : () => showUUPortMapDialog(context,
+                                        onRealTunnel: () =>
+                                            _connectMode(tunnel: true))),
                             barItem(Icons.restart_alt_rounded, '重启',
-                                _confirmRestart,
+                                _isLocal ? null : _confirmRestart,
                                 divider: false),
                           ],
                         ),

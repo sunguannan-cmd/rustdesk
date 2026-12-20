@@ -2607,6 +2607,15 @@ connect(BuildContext context, String id,
     bool? isSharedPassword,
     String loginMethod = ''}) async {
   if (id == '') return;
+  // uistyle 2026-12-21: 统一兜底禁止自己连自己（含从「开始协助」手输本机 ID、
+  // 多窗口直接调用等所有入口）。serverId 是带空格展示串，必须 trimID 后再比。
+  try {
+    final localId = trimID(gFFI.serverModel.serverId.text);
+    if (localId.isNotEmpty && trimID(id) == localId) {
+      showToast('不能远程连接本机');
+      return;
+    }
+  } catch (_) {}
   if (!isDesktop || desktopType == DesktopType.main) {
     try {
       if (Get.isRegistered<IDTextEditingController>()) {

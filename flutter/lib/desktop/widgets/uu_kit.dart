@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/models/peer_model.dart';
+import 'package:flutter_hbb/common/formatter/id_formatter.dart';
 
 /// UU 复刻规格 —— 所有数值量自 UU 远程 macOS 客户端实测截图（2x 图换算成逻辑 pt）。
 /// 这里集中放常量与最小可用组件，避免每个页面各写一套尺寸后互相漂移。
@@ -563,4 +564,21 @@ String uuPeerDisplayName(Peer peer) {
   } catch (_) {}
   if (peer.hostname.isNotEmpty) return peer.hostname;
   return peer.id;
+}
+
+
+/// 本机 ID（去掉展示用的空格）。`serverId.text` 是格式化过的（数字每 3 位加空格），
+/// 与地址簿里 `peer.id` 的原始串直接比较会永远不相等，必须先 trimID。
+String uuLocalId() {
+  try {
+    return trimID(gFFI.serverModel.serverId.text);
+  } catch (_) {
+    return '';
+  }
+}
+
+/// 该设备是不是本机（本机不应出现在「我的设备」左栏，也不允许对自己发起远控）。
+bool uuIsLocalPeer(Peer peer) {
+  final local = uuLocalId();
+  return local.isNotEmpty && trimID(peer.id) == local;
 }

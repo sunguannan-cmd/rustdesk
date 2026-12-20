@@ -6,6 +6,7 @@ import 'package:get/get.dart';
 import 'package:provider/provider.dart';
 
 import 'package:flutter_hbb/desktop/widgets/uu_kit.dart';
+import 'package:flutter_hbb/common/formatter/id_formatter.dart';
 
 /// 右栏「全部设备」页 —— 照 UU 的设备仪表盘列表：
 ///   顶部提示条（可关闭）→「电脑 N」分组 → 设备卡片 →「手机/平板 N」分组 → 设备卡片
@@ -37,7 +38,7 @@ class _UUAllDevicesPageState extends State<UUAllDevicesPage> {
       return ChangeNotifierProvider<Peers>.value(
         value: model,
         child: Consumer<Peers>(builder: (context, peers, _) {
-          final localId = gFFI.serverModel.serverId.text.trim();
+          final localId = uuLocalId();
           final all = useAb ? abPeers : peers.peers;
           final computers = all.where((p) => !_isMobile(p.platform)).toList();
           final mobiles = all.where((p) => _isMobile(p.platform)).toList();
@@ -91,7 +92,7 @@ class _UUAllDevicesPageState extends State<UUAllDevicesPage> {
     final name = peer.alias.isNotEmpty
         ? peer.alias
         : (peer.hostname.isNotEmpty ? peer.hostname : peer.id);
-    final isLocal = localId.isNotEmpty && peer.id == localId;
+    final isLocal = localId.isNotEmpty && trimID(peer.id) == localId;
     // 2026-12-20（all_zoom）：UU 实测远端桌面卡高 56、间距 9；本机 mini 与
     // 手机卡只有 ⓘ，只有「远端桌面」卡才带 ›（RustDesk 无子设备层级，
     // 这里用「非本机 且 非手机」近似 UU 的远端桌面卡）。

@@ -110,8 +110,12 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   /// 这才是「多机」的来源；没登录 / 地址簿还没拉回来时退回本机最近连接。
   List<Peer> _leftPeers(Peers model) {
     final ab = gFFI.abModel.currentAbPeers;
-    if (gFFI.userModel.isLogin && ab.isNotEmpty) return ab.toList();
-    return model.peers;
+    final src = (gFFI.userModel.isLogin && ab.isNotEmpty)
+        ? ab.toList()
+        : model.peers;
+    // 照 UU：左栏「我的设备」只列其它设备，本机只在「全部设备」里带「本机」标签出现；
+    // 本机若混进左栏，选中后右栏还会出现「进入桌面」→ 自己连自己。
+    return src.where((p) => !uuIsLocalPeer(p)).toList();
   }
 
   Widget buildLeftPane(BuildContext context) {
