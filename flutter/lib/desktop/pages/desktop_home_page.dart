@@ -1380,7 +1380,7 @@ class _UUWindowActions extends StatelessWidget {
       }
     }
 
-    Widget item(String value, IconData icon, String label) => PopupMenuItem(
+    PopupMenuItem<String> item(String value, IconData icon, String label) => PopupMenuItem(
           value: value,
           height: 36,
           textStyle: menuText,
@@ -1406,7 +1406,7 @@ class _UUWindowActions extends StatelessWidget {
         child: Icon(Icons.menu, size: 17.5, color: Color(0xFF656565)),
       ),
       onSelected: handle,
-      itemBuilder: (_) => [
+      itemBuilder: (_) => <PopupMenuEntry<String>>[
         item('secure', Icons.lock_outlined, '安全锁定'),
         item('settings', Icons.settings_outlined, '设置'),
         item('help', Icons.help_outline, '帮助与反馈'),

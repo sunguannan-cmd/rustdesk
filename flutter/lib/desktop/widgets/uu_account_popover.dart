@@ -7,7 +7,7 @@ import 'package:flutter_hbb/desktop/widgets/uu_account.dart';
 /// Dialog。未登录仍走 UUAccountDialog 的登录表单；这里只负责已登录态。
 void showUUAccountPopover(BuildContext context) {
   final u = gFFI.userModel;
-  if (!u.isLogin.value) {
+  if (!u.isLogin) {
     // 未登录：走原登录对话框。
     showDialog(context: context, builder: (_) => const UUAccountDialog());
     return;
