@@ -1,5 +1,5 @@
 name: Flutter Nightly Build
-# build-trigger: 2026-12-20 16:32 (移除设备详情里 UU 没有的「设备 ID/连接方式」信息卡)
+# build-trigger: 2026-12-20 17:40 (首页全量对齐 UU 实测：隐藏系统标题栏/左栏图标与缩进/胶囊/⋮菜单/功能条/留白)
 
 on:
   schedule:

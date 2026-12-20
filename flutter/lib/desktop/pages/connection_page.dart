@@ -13,6 +13,7 @@ import 'package:get/get.dart';
 import 'package:url_launcher/url_launcher_string.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:flutter_hbb/models/peer_model.dart';
+import 'package:flutter_hbb/models/ab_model.dart';
 
 import '../../common.dart';
 import '../../common/formatter/id_formatter.dart';
@@ -577,12 +578,8 @@ class _DeviceDetailPaneState extends State<_DeviceDetailPane> {
   // 同账号下的设备直接进，密码由账号体系负责，跟本页无关。
   // 发起连接时 password 传 null，Rust 用配置里存着的那个。
 
-  String get _name {
-    final p = widget.peer;
-    if (p.alias.isNotEmpty) return p.alias;
-    if (p.hostname.isNotEmpty) return p.hostname;
-    return p.id;
-  }
+  // 2026-12-20（U25）：与左栏共用同一取名规则（alias > hostname > id，含地址簿别名）。
+  String get _name => uuPeerDisplayName(widget.peer);
 
   /// 远程开机：输入被控机网卡 MAC，向局域网发魔术包（需被控机已开启 WOL）。
   Future<void> _wakeOnLanDialog() async {
@@ -716,49 +713,129 @@ class _DeviceDetailPaneState extends State<_DeviceDetailPane> {
     _connectMode();
   }
 
+  /// 2026-12-20（U15）：标题行 ⋮ —— 刷新 / 重命名 / 删除设备（对齐 UU 实机）。
+  Future<void> _refreshPeer() async {
+    await gFFI.abModel.pullAb(force: ForcePullAb.current, quiet: false);
+    bind.queryOnlines(ids: [widget.peer.id]);
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _renamePeer() async {
+    final ctrl = TextEditingController(text: _name);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('重命名设备'),
+        content: SizedBox(
+          width: 320,
+          child: TextField(
+            controller: ctrl,
+            autofocus: true,
+            maxLength: 32,
+            decoration: const InputDecoration(hintText: '输入新的设备名称'),
+            onSubmitted: (_) => Navigator.pop(ctx, true),
+          ),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('取消')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('确定')),
+        ],
+      ),
+    );
+    final alias = ctrl.text.trim();
+    ctrl.dispose();
+    if (ok != true || !mounted || alias.isEmpty || alias == _name) return;
+    final res =
+        await gFFI.abModel.changeAlias(id: widget.peer.id, alias: alias);
+    if (!mounted) return;
+    if (res) {
+      setState(() {});
+    } else {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(
+          content: Text('重命名失败，请确认已登录账号后重试'),
+          behavior: SnackBarBehavior.floating));
+    }
+  }
+
+  Future<void> _deletePeer() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('删除设备'),
+        content: Text('确定从设备列表中删除「$_name」吗？'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('取消')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('删除',
+                  style: TextStyle(color: Color(0xFFE5484D)))),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final res = await gFFI.abModel.deletePeers([widget.peer.id]);
+    if (!mounted) return;
+    if (res) {
+      if (stateGlobal.selectedPeer.value?.id == widget.peer.id) {
+        stateGlobal.selectedPeer.value = null;
+      }
+    } else {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(
+          content: Text('删除失败，请确认已登录账号后重试'),
+          behavior: SnackBarBehavior.floating));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final online = widget.peer.online;
     final muted = UU.fg3(context);
 
-    // uistyle: 标题行照实测 —— 左「● 在线」深色胶囊，右设备名（名字后不再挂 ⋮）。
-    // 原来是状态单独一行、名字另起一行，与 UU 差一档层次。
+    // 2026-12-20（U13）：在线胶囊 50×20、底 #181818、绿点 Ø8 亮绿、白字 11/600。
     Widget statusPill() => Container(
-          height: 24,
-          padding: const EdgeInsets.symmetric(horizontal: 9),
+          height: 20,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
           decoration: BoxDecoration(
-            color: const Color(0xFF1B1D21),
-            borderRadius: BorderRadius.circular(12),
+            color: const Color(0xFF181818),
+            borderRadius: BorderRadius.circular(10),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               Container(
-                width: 6,
-                height: 6,
+                width: 8,
+                height: 8,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: online
-                      ? const Color(0xFF3DDC84)
-                      : const Color(0xFFE5736F),
+                  color: online ? UU.onlineGreen : const Color(0xFFE5736F),
                 ),
               ),
-              const SizedBox(width: 5),
+              const SizedBox(width: 4),
               Text(
                 online ? '在线' : '离线',
                 style: const TextStyle(
-                    fontSize: 11.5, height: 1.0, color: Colors.white),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    height: 1.0,
+                    color: Colors.white),
               ),
             ],
           ),
         );
 
-    // uistyle: 功能条 —— 实测贴死在预览图下沿，同属一张卡片，中间一条细竖线分隔。
-    // 原来这条四连浮在预览图外面，看起来是两块东西。
+    // 2026-12-20（U17/U18/U19）：功能条白底 #FCFCFC、近黑 #1A1A1A 14.5/600 图标 16、
+    // 分隔线 #E0E0E0 高 18。
     Widget barItem(IconData icon, String label, VoidCallback? onTap,
         {bool divider = true}) {
       final enabled = onTap != null;
-      final color = enabled ? UU.fg2(context) : muted.withOpacity(0.5);
+      final color =
+          enabled ? const Color(0xFF1A1A1A) : muted.withOpacity(0.5);
       return Expanded(
         child: Row(
           children: [
@@ -769,14 +846,17 @@ class _DeviceDetailPaneState extends State<_DeviceDetailPane> {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(icon, size: 15, color: color),
+                    Icon(icon, size: 16, color: color),
                     const SizedBox(width: 6),
                     Flexible(
                       child: Text(
                         label,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 13, color: color),
+                        style: TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w600,
+                            color: color),
                       ),
                     ),
                   ],
@@ -784,180 +864,233 @@ class _DeviceDetailPaneState extends State<_DeviceDetailPane> {
               ),
             ),
             if (divider)
-              Container(width: 1, height: 16, color: UU.border(context)),
+              Container(width: 1, height: 18, color: const Color(0xFFE0E0E0)),
           ],
         ),
       );
     }
 
-    // uistyle: 标题行右侧不再挂 ⋮ 菜单。
-    // 复制 ID（同账号下不需要）、摄像头（用不上）、清除已保存密码（密码归账号体系）、
-    // 关闭详情（切左栏设备即可）四项经确认全部无用，整块去掉。
-
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(20, 14, 18, 18),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              statusPill(),
-              const SizedBox(width: 10),
-              Flexible(
-                child: Text(
-                  _name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.w700,
-                      color: UU.fg(context)),
+    // 2026-12-20（U16）：「进入桌面 →」白字 15/600、无底、水平居中、距预览底 36。
+    Widget enterButton() => InkWell(
+          onTap: _connectDesktop,
+          borderRadius: BorderRadius.circular(8),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  online ? '进入桌面' : '重新连接',
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.white,
+                    shadows: [Shadow(color: Colors.black45, blurRadius: 10)],
+                  ),
                 ),
-              ),
+                const SizedBox(width: 6),
+                const Icon(Icons.arrow_forward, size: 15, color: Colors.white),
+              ],
+            ),
+          ),
+        );
+
+    // 2026-12-20（U1/U12/U15）：右栏 header 高 45、底 1px #ECECEC 线；
+    // 在线胶囊 + 设备名 17/700 #0A0A0A + 名字后 27pt 的 ⋮ 菜单。
+    final header = Container(
+      height: 45,
+      padding: const EdgeInsets.symmetric(horizontal: 40),
+      decoration: const BoxDecoration(
+        border: Border(bottom: BorderSide(color: Color(0xFFECECEC), width: 1)),
+      ),
+      child: Row(
+        children: [
+          statusPill(),
+          const SizedBox(width: 11.5),
+          Flexible(
+            child: Text(
+              _name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF0A0A0A)),
+            ),
+          ),
+          const SizedBox(width: 27),
+          PopupMenuButton<String>(
+            tooltip: '',
+            padding: EdgeInsets.zero,
+            offset: const Offset(0, 30),
+            icon: const Icon(Icons.more_vert, size: 16, color: Color(0xFF8D8D8D)),
+            onSelected: (v) {
+              if (v == 'refresh') {
+                _refreshPeer();
+              } else if (v == 'rename') {
+                _renamePeer();
+              } else if (v == 'delete') {
+                _deletePeer();
+              }
+            },
+            itemBuilder: (_) => const [
+              PopupMenuItem(
+                  value: 'refresh',
+                  height: 36,
+                  textStyle:
+                      TextStyle(fontSize: 13.5, color: Color(0xFF1A1A1A)),
+                  child: Text('刷新')),
+              PopupMenuItem(
+                  value: 'rename',
+                  height: 36,
+                  textStyle:
+                      TextStyle(fontSize: 13.5, color: Color(0xFF1A1A1A)),
+                  child: Text('重命名')),
+              PopupMenuItem(
+                  value: 'delete',
+                  height: 36,
+                  textStyle:
+                      TextStyle(fontSize: 13.5, color: Color(0xFF1A1A1A)),
+                  child: Text('删除设备')),
             ],
           ),
-          const SizedBox(height: 14),
-          // 预览 + 功能条：一张卡片。实测预览区约 2.5:1，圆角 8，中缝一条描边。
-          Container(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: UU.border(context)),
-            ),
+        ],
+      ),
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        header,
+        Expanded(
+          child: SingleChildScrollView(
+            // 2026-12-20（U14）：正文左右留白 40 / 35；卡片距 header 底 30（UU 75.5-45）。
+            padding: const EdgeInsets.fromLTRB(40, 30, 35, 18),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                ClipRRect(
-                  borderRadius:
-                      const BorderRadius.vertical(top: Radius.circular(7)),
-                  child: AspectRatio(
-                    aspectRatio: 2.5,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        // Rust 侧不回传远端画面，这里按对端平台画一张虚拟桌面
-                        // （壁纸 + 任务栏/菜单栏）。平台一眼可辨，但不冒充真截图。
-                        _VirtualDesktop(
-                            platform: widget.peer.platform, online: online),
-                        if (!online)
-                          const Positioned.fill(
-                            child: IgnorePointer(
-                              child: ColoredBox(color: Color(0x4D000000)),
-                            ),
-                          ),
-                        // uistyle: 无论在线与否都保留可点的发起入口。
-                        // 之前整块被 if (online) 藏掉，在线状态一旦误判（或会话
-                        // 误触关闭后状态未刷新）就没有任何手动重新连接的按钮。
-                        Center(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
+                // 预览 + 功能条：一张卡片。预览比例照 UU 实测 606.5:240 ≈ 2.53。
+                Container(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: const Color(0xFFE5E5E5)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      ClipRRect(
+                        borderRadius:
+                            const BorderRadius.vertical(top: Radius.circular(7)),
+                        child: AspectRatio(
+                          aspectRatio: 2.53,
+                          child: Stack(
+                            fit: StackFit.expand,
                             children: [
-                              InkWell(
-                                onTap: _connectDesktop,
-                                borderRadius: BorderRadius.circular(8),
+                              // Rust 侧不回传远端画面，这里按对端平台画一张虚拟桌面
+                              // （壁纸 + 任务栏/菜单栏）。平台一眼可辨，但不冒充真截图。
+                              _VirtualDesktop(
+                                  platform: widget.peer.platform,
+                                  online: online),
+                              if (!online)
+                                const Positioned.fill(
+                                  child: IgnorePointer(
+                                    child: ColoredBox(color: Color(0x4D000000)),
+                                  ),
+                                ),
+                              // uistyle: 无论在线与否都保留可点的发起入口。
+                              Align(
+                                alignment: Alignment.bottomCenter,
                                 child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 14, vertical: 8),
-                                  child: Row(
+                                  padding: const EdgeInsets.only(bottom: 36),
+                                  child: Column(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
-                                      Text(
-                                        online ? '进入桌面' : '重新连接',
-                                        style: TextStyle(
-                                          fontSize: 16,
-                                          fontWeight: FontWeight.w500,
-                                          color: Colors.white,
-                                          shadows: [
-                                            Shadow(
-                                                color: Colors.black
-                                                    .withOpacity(0.35),
-                                                blurRadius: 10),
-                                          ],
+                                      if (!online) ...[
+                                        Text(
+                                          '当前显示离线，点击仍可尝试连接',
+                                          style: TextStyle(
+                                              fontSize: 11.5,
+                                              color: Colors.white
+                                                  .withOpacity(0.75)),
                                         ),
-                                      ),
-                                      const SizedBox(width: 7),
-                                      Icon(Icons.arrow_forward,
-                                          size: 16, color: Colors.white),
+                                        const SizedBox(height: 2),
+                                        InkWell(
+                                          onTap: _wakeOnLanDialog,
+                                          borderRadius:
+                                              BorderRadius.circular(6),
+                                          child: Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 8, vertical: 4),
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Icon(Icons.power_settings_new,
+                                                    size: 13,
+                                                    color: Colors.white
+                                                        .withOpacity(0.9)),
+                                                const SizedBox(width: 4),
+                                                Text(
+                                                  '远程开机',
+                                                  style: TextStyle(
+                                                      fontSize: 12,
+                                                      color: Colors.white
+                                                          .withOpacity(0.9),
+                                                      decoration: TextDecoration
+                                                          .underline,
+                                                      decorationColor:
+                                                          Colors.white54),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                      ],
+                                      enterButton(),
                                     ],
                                   ),
                                 ),
                               ),
-                              if (!online) ...[
-                                const SizedBox(height: 4),
-                                Text(
-                                  '当前显示离线，点击仍可尝试连接',
-                                  style: TextStyle(
-                                      fontSize: 11.5,
-                                      color: Colors.white.withOpacity(0.75)),
-                                ),
-                                const SizedBox(height: 2),
-                                InkWell(
-                                  onTap: _wakeOnLanDialog,
-                                  borderRadius: BorderRadius.circular(6),
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 8, vertical: 4),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(Icons.power_settings_new,
-                                            size: 13,
-                                            color: Colors.white
-                                                .withOpacity(0.9)),
-                                        const SizedBox(width: 4),
-                                        Text(
-                                          '远程开机',
-                                          style: TextStyle(
-                                              fontSize: 12,
-                                              color: Colors.white
-                                                  .withOpacity(0.9),
-                                              decoration:
-                                                  TextDecoration.underline,
-                                              decorationColor:
-                                                  Colors.white54),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ],
                             ],
                           ),
                         ),
-                      ],
-                    ),
-                  ),
-                ),
-                Container(
-                  height: 52,
-                  decoration: BoxDecoration(
-                    color: UU.fill(context),
-                    borderRadius:
-                        const BorderRadius.vertical(bottom: Radius.circular(7)),
-                    border: Border(top: BorderSide(color: UU.border(context))),
-                  ),
-                  child: Row(
-                    children: [
-                      // uistyle: 只保留四项（终端、关机按产品决定不做），
-                      // 右侧不再放「更多」格子 —— 弹层一并砍掉。
-                      // 四项始终可点：在线状态误判时也能手动发起。
-                      barItem(Icons.folder_outlined, '文件传输',
-                          () => _connectMode(file: true)),
-                      barItem(Icons.play_circle_outline, '观看模式',
-                          _connectViewOnly),
-                      barItem(Icons.settings_ethernet, '端口映射',
-                          () => _connectMode(tunnel: true)),
-                      barItem(Icons.restart_alt_rounded, '重启',
-                          _confirmRestart,
-                          divider: false),
+                      ),
+                      Container(
+                        height: 51,
+                        decoration: const BoxDecoration(
+                          color: Color(0xFFFCFCFC),
+                          borderRadius:
+                              BorderRadius.vertical(bottom: Radius.circular(7)),
+                          border: Border(
+                              top: BorderSide(
+                                  color: Color(0xFFECECEC), width: 1)),
+                        ),
+                        child: Row(
+                          children: [
+                            // uistyle: 只保留四项（终端、关机按产品决定不做），
+                            // 右侧不再放「更多」格子 —— 弹层一并砍掉。
+                            // 四项始终可点：在线状态误判时也能手动发起。
+                            barItem(Icons.folder_outlined, '文件传输',
+                                () => _connectMode(file: true)),
+                            barItem(Icons.play_circle_outline, '观看模式',
+                                _connectViewOnly),
+                            barItem(Icons.settings_ethernet, '端口映射',
+                                () => _connectMode(tunnel: true)),
+                            barItem(Icons.restart_alt_rounded, '重启',
+                                _confirmRestart,
+                                divider: false),
+                          ],
+                        ),
+                      ),
                     ],
                   ),
                 ),
+                const SizedBox(height: 18),
               ],
             ),
           ),
-          const SizedBox(height: 18),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

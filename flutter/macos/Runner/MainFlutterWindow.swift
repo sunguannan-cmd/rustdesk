@@ -36,6 +36,10 @@ class RelativeMouseState {
 }
 
 class MainFlutterWindow: NSWindow {
+    // uistyle 2026-12-20（U1）：nib 加载的那一个实例就是主窗口（多窗口由插件用代码创建，
+    // 不走 awakeFromNib）。只对主窗口强制隐藏标题栏，避免影响远程会话窗口。
+    private static weak var mainWindow: MainFlutterWindow?
+
     private static let fullscreenWorkAreaSizes = NSMapTable<NSWindow, NSValue>(
         keyOptions: [.weakMemory, .objectPointerPersonality],
         valueOptions: .strongMemory
@@ -88,11 +92,31 @@ class MainFlutterWindow: NSWindow {
         }
 
         super.awakeFromNib()
+        MainFlutterWindow.mainWindow = self
+        applyHiddenTitleBarIfNeeded()
     }
 
     override public func order(_ place: NSWindow.OrderingMode, relativeTo otherWin: Int) {
         super.order(place, relativeTo: otherWin)
         hiddenWindowAtLaunch()
+        if MainFlutterWindow.mainWindow === self {
+            applyHiddenTitleBarIfNeeded()
+        }
+    }
+
+    /// uistyle 2026-12-20（U1）：UU 主窗口没有系统标题栏（内容贴顶，红黄绿叠在左栏底色上）。
+    /// window_manager 的 TitleBarStyle.hidden 在这里只藏掉了标题文字，窗口顶部仍留 40pt
+    /// 的标题栏带；这里显式保证 fullSizeContentView，让 Flutter 内容从 y=0 开始铺满。
+    private func applyHiddenTitleBarIfNeeded() {
+        if !self.styleMask.contains(.fullSizeContentView) {
+            self.styleMask.insert(.fullSizeContentView)
+        }
+        if self.titleVisibility != .hidden {
+            self.titleVisibility = .hidden
+        }
+        if !self.titlebarAppearsTransparent {
+            self.titlebarAppearsTransparent = true
+        }
     }
 
     /// Override window theme.

@@ -48,6 +48,9 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   bool _devicesGroupOpen = true;
   bool _helpGroupOpen = true;
 
+  // 2026-12-20（U8）：设备行右侧「在新窗口打开」只在鼠标悬停该行时出现（UU 平时不显示）。
+  String? _hoverPeerId;
+
   @override
   bool get wantKeepAlive => true;
   var systemError = '';
@@ -125,89 +128,106 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     // 设备行：在线点 + 平台色块 + 单行名称。实测 UU 的左侧图标是 21 见方，
     // 名称 14.5；行高 36，与分组标题同高，列表密度约为原来的一半。
     Widget deviceItem(Peer peer) {
-      final name = peer.alias.isNotEmpty
-          ? peer.alias
-          : (peer.hostname.isNotEmpty ? peer.hostname : peer.id);
+      // 2026-12-20（U25）：左栏与详情标题共用 uuPeerDisplayName（alias > hostname > id）。
+      final name = uuPeerDisplayName(peer);
       return Obx(() {
         final selected = stateGlobal.selectedPeer.value?.id == peer.id;
+        final hovered = _hoverPeerId == peer.id;
         return Padding(
-          padding: const EdgeInsets.symmetric(horizontal: UU.panePaddingH),
-          child: Material(
-            color: selected ? UU.paneSelected(context) : Colors.transparent,
-            borderRadius: BorderRadius.circular(UU.rowRadius),
-            child: InkWell(
-              onTap: () {
-                // uistyle: 照 UU —— 点设备进详情；「全部设备」是另一态，互斥切换。
-                ConnectionPage.showAllDevices.value = false;
-                stateGlobal.selectedPeer.value =
-                    (selected) ? null : peer;
-              },
-              hoverColor: selected
-                  ? Colors.transparent
-                  : UU.fg(context).withOpacity(0.04),
-              borderRadius: BorderRadius.circular(UU.rowRadius),
+          // 2026-12-20 实测（U3/U10）：选中块 x3.5..（右距 7.5）、高 33.5、底 #DFDFDF；
+          // 行步进仍 36，内容在 36 内垂直居中。
+          padding: const EdgeInsets.only(left: 3.5, right: 7.5),
+          child: SizedBox(
+            height: UU.rowHeight,
+            child: Center(
               child: SizedBox(
-                height: UU.rowHeight,
-                child: Row(
-                  children: [
-                    const SizedBox(width: 16),
-                    // uistyle 2026-12-15: 在线点挂在图标列左侧留白里（不占排版位），
-                    // 设备图标盒 16..37（中心 26.5）与导航行图标盒 16..36（中心 26）同列，
-                    // 文字起点 16+21+8=45，与导航行文字同列（此前把点当行内元素把整行挤右 14pt）。
-                    SizedBox(
-                      width: 21,
-                      height: 21,
-                      child: Stack(
-                        clipBehavior: Clip.none,
-                        children: [
-                          UUDeviceBadge(
-                              platform: peer.platform,
-                              size: 21,
-                              online: peer.online),
-                          if (peer.online)
-                            Positioned(
-                              left: -16,
-                              top: 7.5,
-                              child: Container(
-                                width: 6,
-                                height: 6,
-                                decoration: const BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: Color(0xFF34C759),
+                width: double.infinity,
+                height: 33.5,
+                child: Material(
+                  color: selected ? UU.paneSelected(context) : Colors.transparent,
+                  borderRadius: BorderRadius.circular(UU.rowRadius),
+                  child: InkWell(
+                    onTap: () {
+                      // uistyle: 照 UU —— 点设备进详情；「全部设备」是另一态，互斥切换。
+                      ConnectionPage.showAllDevices.value = false;
+                      stateGlobal.selectedPeer.value =
+                          (selected) ? null : peer;
+                    },
+                    onHover: (v) {
+                      if (!mounted) return;
+                      if (v) {
+                        if (_hoverPeerId != peer.id) {
+                          setState(() => _hoverPeerId = peer.id);
+                        }
+                      } else if (_hoverPeerId == peer.id) {
+                        setState(() => _hoverPeerId = null);
+                      }
+                    },
+                    hoverColor: selected
+                        ? Colors.transparent
+                        : UU.fg(context).withOpacity(0.04),
+                    borderRadius: BorderRadius.circular(UU.rowRadius),
+                    child: Row(
+                      children: [
+                        // 外层左缩进 3.5 + 34.5 = 38 → 20 宽图标盒中心 x48。
+                        const SizedBox(width: 34.5),
+                        SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              UUDeviceBadge(
+                                  platform: peer.platform,
+                                  size: 20,
+                                  online: peer.online),
+                              // U4：绿点 Ø7、中心 x27（图标盒左侧留白里）、亮绿 #4DDE51。
+                              if (peer.online)
+                                Positioned(
+                                  left: -14.5,
+                                  top: 6.5,
+                                  child: Container(
+                                    width: 7,
+                                    height: 7,
+                                    decoration: const BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: UU.onlineGreen,
+                                    ),
+                                  ),
                                 ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: UU.deviceText.copyWith(
-                            color: UU.fg(context)),
-                      ),
-                    ),
-                    // 多机并行：为该设备单独开一个会话窗口，主控可同时挂多台
-                    if (peer.online)
-                      Tooltip(
-                        message: '在新窗口打开',
-                        child: InkResponse(
-                          onTap: () =>
-                              rustDeskWinManager.newRemoteDesktop(peer.id),
-                          radius: 13,
-                          child: Padding(
-                            padding: const EdgeInsets.all(3),
-                            child: Icon(Icons.open_in_new,
-                                size: 14,
-                                color: UU.fg3(context).withOpacity(0.8)),
+                            ],
                           ),
                         ),
-                      ),
-                    const SizedBox(width: 8),
-                  ],
+                        const SizedBox(width: 9),
+                        Expanded(
+                          child: Text(
+                            name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: UU.deviceText.copyWith(
+                                color: UU.fg(context)),
+                          ),
+                        ),
+                        // U8：UU 设备行平时没有右侧图标，「在新窗口打开」仅悬停时出现。
+                        if (peer.online && hovered)
+                          Tooltip(
+                            message: '在新窗口打开',
+                            child: InkResponse(
+                              onTap: () =>
+                                  rustDeskWinManager.newRemoteDesktop(peer.id),
+                              radius: 13,
+                              child: Padding(
+                                padding: const EdgeInsets.all(3),
+                                child: Icon(Icons.open_in_new,
+                                    size: 14,
+                                    color: UU.fg3(context).withOpacity(0.8)),
+                              ),
+                            ),
+                          ),
+                        const SizedBox(width: 10),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -216,28 +236,12 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       });
     }
 
-    /// 多机协作：在线设备各开一个会话窗口（上限 4 台）。
-    /// rotate  = 轮换操作：切到哪台，哪台恢复原画质并可输入，其余降载
-    /// monitor = 并排监看：全部低画质 + 只读，适合看进度
-    Future<void> openMultiSessions(List<Peer> peers, String mode) async {
-      const maxParallelSessions = 4;
-      final targets =
-          peers.where((p) => p.online).take(maxParallelSessions).toList();
-      for (final p in targets) {
-        await rustDeskWinManager.newRemoteDesktop(
-          p.id,
-          extraParams: {'multi_mode': mode},
-        );
-      }
-    }
-
     final deviceList = gFFI.recentPeersModel;
     return ChangeNotifierProvider<Peers>.value(
       value: deviceList,
       child: Consumer<Peers>(
         builder: (context, model, _) {
           final peers = _leftPeers(model);
-          final onlineCount = peers.where((p) => p.online).length;
           if (!_autoSelectedOnce && peers.isNotEmpty) {
             _autoSelectedOnce = true;
             final first = peers.first;
@@ -261,40 +265,16 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                 // 之后从右上角 ☰ 菜单 → 系统权限 手动打开。左栏这块空出来留给
                 // 后期的 logo + 应用名（本次不动）。
                 // 分组 1「我的设备」：整行可点收起，右侧挂多机入口
+                // 2026-12-20（U5/U7）：组头图标换叠窗线框；UU 这里没有多机协作四宫格，撤掉入口。
                 UUGroupHeader(
                   icon: Icons.devices,
+                  leading: UUGroupGlyph(
+                      kind: UUGroupGlyphKind.devices,
+                      color: UU.fg2(context)),
                   label: '我的设备',
                   expanded: _devicesGroupOpen,
                   onTap: () =>
                       setState(() => _devicesGroupOpen = !_devicesGroupOpen),
-                  trailing: onlineCount > 1
-                      ? PopupMenuButton<String>(
-                          tooltip: '多机协作（最多 4 台）',
-                          padding: EdgeInsets.zero,
-                          icon: Icon(Icons.grid_view_rounded,
-                              size: 16, color: UU.fg3(context)),
-                          onSelected: (mode) =>
-                              openMultiSessions(peers, mode),
-                          // uistyle 2026-12-15: 菜单项字号/行高统一到 13.5 / 36
-                          // （原来继承主题 bodyLarge 16 / 48，和整套界面差两档）。
-                          itemBuilder: (_) => const [
-                            PopupMenuItem(
-                              value: kMultiSessionModeRotate,
-                              height: 36,
-                              textStyle: TextStyle(
-                                  fontSize: 13.5, color: Color(0xFF1A1A1A)),
-                              child: Text('轮换操作 · 4 台'),
-                            ),
-                            PopupMenuItem(
-                              value: kMultiSessionModeMonitor,
-                              height: 36,
-                              textStyle: TextStyle(
-                                  fontSize: 13.5, color: Color(0xFF1A1A1A)),
-                              child: Text('并排监看 · 4 台'),
-                            ),
-                          ],
-                        )
-                      : null,
                 ),
                 Expanded(
                   child: SingleChildScrollView(
@@ -309,6 +289,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                           // 还是详情），也把 showAllDevices 置为真。
                           Obx(() => UUNavRow(
                                 icon: Icons.grid_view_rounded,
+                                leading: const UUFourDotsIcon(size: 17.5),
                                 label: '全部设备',
                                 selected: ConnectionPage.showAllDevices.value,
                                 onTap: () {
@@ -317,10 +298,13 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                                 },
                               )),
                         ],
-                        const SizedBox(height: 6),
+                        // 2026-12-20（U9）：两组之间不再垫 6pt，行步进与 UU 一样是 36 等距。
                         // 分组 2「远程协助」
                         UUGroupHeader(
                           icon: Icons.account_tree_outlined,
+                          leading: UUGroupGlyph(
+                              kind: UUGroupGlyphKind.assist,
+                              color: UU.fg2(context)),
                           label: '远程协助',
                           expanded: _helpGroupOpen,
                           onTap: () =>
@@ -330,6 +314,8 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                           // 开始协助 = 输入对方 ID 直接连（UU 的同一入口）
                           Obx(() => UUNavRow(
                                 icon: Icons.add_box_outlined,
+                                leading: const UUBlueGlyph(
+                                    icon: Icons.add, size: 20, iconSize: 13),
                                 label: '开始协助',
                                 selected: !ConnectionPage.showAllDevices.value &&
                                     stateGlobal.selectedPeer.value == null,
@@ -343,6 +329,8 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                           // 收藏设备 = 收藏列表
                           UUNavRow(
                             icon: Icons.bookmark_border,
+                            leading: const UUBlueGlyph(
+                                icon: Icons.star, size: 17.5, iconSize: 11),
                             label: '收藏设备',
                             onTap: () {
                               stateGlobal.selectedPeer.value = null;
@@ -1252,21 +1240,23 @@ class _UUWindowActions extends StatelessWidget {
     // 恒亮：本项目不做深色模式，右上胶囊固定白底（与会话顶栏一致）。
     return Material(
       color: Colors.transparent,
+      // 2026-12-20（U23/U24）实测：32.5 高、底 #F8F8F8 无描边、图标 16 浅灰 #AFAFAF、间距约 24。
       child: Container(
-        height: 44,
-        padding: const EdgeInsets.symmetric(horizontal: 6),
+        height: 32.5,
+        padding: const EdgeInsets.symmetric(horizontal: 4),
         decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(22),
-          border: Border.all(color: UU.fg(context).withOpacity(0.06)),
+          color: const Color(0xFFF8F8F8),
+          borderRadius: BorderRadius.circular(16.25),
         ),
         child: Row(
+          mainAxisSize: MainAxisSize.min,
           children: [
             // uistyle 2026-12-14: 这个位置只留图标，不绑功能 ——
             // 连过哪些设备在左栏已经能看，用户另有用途，先当占位。
+            // 2026-12-20（U23）：图标造型按 UU 实机改为叠窗。
             _actionIcon(
               context,
-              icon: Icons.grid_view_rounded,
+              icon: Icons.filter_none,
               tooltip: '',
               onTap: null,
             ),
@@ -1283,9 +1273,9 @@ class _UUWindowActions extends StatelessWidget {
       required String tooltip,
       required VoidCallback? onTap}) {
     final child = SizedBox(
-      width: 38,
-      height: 44,
-      child: Icon(icon, size: 17, color: UU.fg2(context)),
+      width: 40,
+      height: 32.5,
+      child: Icon(icon, size: 16, color: const Color(0xFFAFAFAF)),
     );
     // 没有功能的占位图标不挂 Tooltip，免得鼠标悬停弹一个空框
     if (onTap == null) return child;
@@ -1313,18 +1303,18 @@ class _UUWindowActions extends StatelessWidget {
         onTap: () => _showAccountSheet(context),
         radius: 20,
         child: SizedBox(
-          width: 38,
-          height: 44,
+          width: 40,
+          height: 32.5,
           child: Center(
             child: Container(
-              width: 24,
-              height: 24,
+              width: 22,
+              height: 22,
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 color: loggedIn
                     ? UU.accent
-                    : UU.fg3(context).withOpacity(0.18),
+                    : const Color(0xFFAFAFAF),
               ),
               child: loggedIn
                   ? Text(
@@ -1335,8 +1325,7 @@ class _UUWindowActions extends StatelessWidget {
                           fontWeight: FontWeight.w600,
                           color: Colors.white),
                     )
-                  : Icon(Icons.person_outline,
-                      size: 15, color: UU.fg2(context)),
+                  : const Icon(Icons.person, size: 15, color: Colors.white),
               ),
             ),
           ),
@@ -1350,10 +1339,10 @@ class _UUWindowActions extends StatelessWidget {
       tooltip: '菜单',
       padding: EdgeInsets.zero,
       offset: const Offset(0, 46),
-      icon: SizedBox(
-        width: 38,
-        height: 44,
-        child: Icon(Icons.menu, size: 19, color: UU.fg2(context)),
+      icon: const SizedBox(
+        width: 40,
+        height: 32.5,
+        child: Icon(Icons.menu, size: 16, color: Color(0xFFAFAFAF)),
       ),
       onSelected: (v) {
         if (v == 'settings') {
