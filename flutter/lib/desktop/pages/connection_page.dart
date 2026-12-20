@@ -1275,12 +1275,19 @@ class _DeviceDetailPaneState extends State<_DeviceDetailPane> {
             const SizedBox(width: 8),
             const UUTag('本机'),
           ],
-          const SizedBox(width: 27),
+          // 2026-12-21：⋮ 紧贴设备名后。原来这里固定 27pt 间距，且用 icon: 让
+          // PopupMenuButton 包成 48×48 IconButton，图标居中又多出 ~16pt，合起来离名字 40+。
+          // 改为 child: 紧凑按钮（无 48 最小尺寸）+ 4pt 间距。
+          const SizedBox(width: 4),
           PopupMenuButton<String>(
             tooltip: '',
             padding: EdgeInsets.zero,
-            offset: const Offset(0, 30),
-            icon: const Icon(Icons.more_vert, size: 16, color: Color(0xFF8D8D8D)),
+            offset: const Offset(0, 24),
+            child: const Padding(
+              padding: EdgeInsets.all(4),
+              child:
+                  Icon(Icons.more_vert, size: 16, color: Color(0xFF8D8D8D)),
+            ),
             onSelected: (v) {
               if (v == 'refresh') {
                 _refreshPeer();
