@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_hbb/common.dart';
 
 /// 2026-12-20（cast-1~5）：UU 右上第一枚「叠窗」点开的是「无线副屏」浮层
-/// 308×238 —— 标题 + VIP 金标 + 说明 + 可连接设备 + 设备行 + 底部布局方向。
+/// 308×238 —— 标题 + 说明 + 可连接设备 + 设备行 + 底部布局方向。
+/// 2026-12-21：去掉 VIP 金标（本项目无会员体系）；外层补 Material，消除
+/// showGeneralDialog 无 Material 祖先导致的文字黄色下划线（debug 提示）。
 void showUUCastPopover(BuildContext context) {
   showGeneralDialog(
     context: context,
@@ -33,7 +34,9 @@ class _UUCastPopover extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return Material(
+      type: MaterialType.transparency,
+      child: Container(
       width: 308,
       height: 238,
       decoration: BoxDecoration(
@@ -48,30 +51,12 @@ class _UUCastPopover extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // cast-1：标题「无线副屏」+ VIP 金标。
-            Row(
-              children: [
-                const Text('无线副屏',
-                    style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        color: Color(0xFF1A1A1A))),
-                const SizedBox(width: 8),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(colors: [
-                      Color(0xFFF7E2B0),
-                      Color(0xFFEFD08A),
-                    ]),
-                    borderRadius: BorderRadius.circular(3),
-                  ),
-                  child: const Text('VIP',
-                      style: TextStyle(fontSize: 10, color: Color(0xFF8A6420))),
-                ),
-              ],
-            ),
+            // cast-1：标题「无线副屏」（2026-12-21：去掉 VIP 金标）。
+            const Text('无线副屏',
+                style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF1A1A1A))),
             const SizedBox(height: 8),
             // cast-2：说明文案。
             const Text(
@@ -130,6 +115,7 @@ class _UUCastPopover extends StatelessWidget {
             ),
           ],
         ),
+      ),
       ),
     );
   }

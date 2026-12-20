@@ -8,7 +8,6 @@ import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/common/widgets/custom_password.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/desktop/pages/connection_page.dart';
-import 'package:flutter_hbb/desktop/pages/desktop_setting_page.dart';
 import 'package:flutter_hbb/desktop/widgets/update_progress.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_hbb/models/peer_model.dart';
@@ -26,7 +25,7 @@ import '../widgets/button.dart';
 import '../widgets/uu_account.dart';
 import '../widgets/uu_account_popover.dart';
 import '../widgets/uu_cast_popover.dart';
-import '../widgets/uu_settings_dialog.dart';
+import '../widgets/uu_more_menu.dart';
 import '../widgets/uu_kit.dart';
 import '../widgets/uu_permission_guide.dart';
 
@@ -1353,75 +1352,20 @@ class _UUWindowActions extends StatelessWidget {
   }
 
   Widget _menuEntry(BuildContext context) {
-    // 2026-12-20（menu-1/2）：UU 4.48.4 的 ☰ 是 139×165 浮层、圆角≈12、
-    // 底 #F9F8F7 + 投影，六项 + 分隔线，图标 16 黑线 + 文字 15/500。
-    const menuText = TextStyle(fontSize: 15, color: Color(0xFF1A1A1A));
-    void handle(String v) {
-      switch (v) {
-        case 'secure':
-          uuShowPermissionGuide(context);
-          break;
-        case 'settings':
-          // 2026-12-20（set_*）：UU 4-tab 设置窗；内部「完整设置」可进原生页。
-          showUUSettingsDialog(context);
-          break;
-        case 'help':
-          launchUrl(Uri.parse('https://uuyc.163.com/'));
-          break;
-        case 'service':
-          launchUrl(Uri.parse('https://uuyc.163.com/'));
-          break;
-        case 'about':
-          showAboutDialog(
-            context: context,
-            applicationName: 'RustDesk',
-            applicationVersion: '1.5.5',
-          );
-          break;
-        case 'update':
-          // 检查更新归设置页的更新入口；此菜单只做跳转。
-          if (DesktopSettingPage.tabKeys.isNotEmpty) {
-            DesktopSettingPage.switch2page(DesktopSettingPage.tabKeys[0]);
-          }
-          break;
-      }
-    }
-
-    PopupMenuItem<String> item(String value, IconData icon, String label) => PopupMenuItem(
-          value: value,
-          height: 36,
-          textStyle: menuText,
-          child: Row(
-            children: [
-              Icon(icon, size: 16, color: const Color(0xFF1A1A1A)),
-              const SizedBox(width: 10),
-              Text(label),
-            ],
-          ),
-        );
-
-    return PopupMenuButton<String>(
-      tooltip: '菜单',
-      padding: EdgeInsets.zero,
-      offset: const Offset(-120, 46),
-      color: const Color(0xFFF9F8F7),
-      elevation: 8,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      icon: const SizedBox(
-        width: 44,
-        height: 35,
-        child: Icon(Icons.menu, size: 17.5, color: Color(0xFF656565)),
+    // 2026-12-21：改为右对齐锚定浮层（见 uu_more_menu.dart），不再用
+    // PopupMenuButton + offset(-120,46)（菜单整体左移偏离 ☰ 按钮）。
+    return Tooltip(
+      message: '菜单',
+      waitDuration: const Duration(milliseconds: 400),
+      child: InkResponse(
+        onTap: () => showUUMoreMenu(context),
+        radius: 20,
+        child: const SizedBox(
+          width: 44,
+          height: 35,
+          child: Icon(Icons.menu, size: 17.5, color: Color(0xFF656565)),
+        ),
       ),
-      onSelected: handle,
-      itemBuilder: (_) => <PopupMenuEntry<String>>[
-        item('secure', Icons.lock_outlined, '安全锁定'),
-        item('settings', Icons.settings_outlined, '设置'),
-        item('help', Icons.help_outline, '帮助与反馈'),
-        item('service', Icons.headset_mic_outlined, '在线客服'),
-        item('about', Icons.info_outline, '关于'),
-        const PopupMenuDivider(height: 1),
-        item('update', Icons.system_update_outlined, '检查更新'),
-      ],
     );
   }
 

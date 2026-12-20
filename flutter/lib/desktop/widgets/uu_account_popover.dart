@@ -3,8 +3,9 @@ import 'package:flutter_hbb/common.dart' hide Dialog;
 import 'package:flutter_hbb/desktop/widgets/uu_account.dart';
 
 /// 2026-12-20（account-1/2/3/6）：UU 4.48.4 点右上头像弹出的是 254 宽锚定浮层
-/// （顶角小三角 + 阴影 + 蓝圆头像 + 手机号/VIP + 右上退出），不是旧版 520 宽居中
+/// （顶角小三角 + 阴影 + 蓝圆头像 + 手机号 + 右上退出），不是旧版 520 宽居中
 /// Dialog。未登录仍走 UUAccountDialog 的登录表单；这里只负责已登录态。
+/// 2026-12-21：去掉 VIP 胶囊（本项目无会员体系）；外层补 Material 消除黄色下划线。
 void showUUAccountPopover(BuildContext context) {
   final u = gFFI.userModel;
   if (!u.isLogin) {
@@ -50,7 +51,9 @@ class _UUAccountPopover extends StatelessWidget {
     final u = gFFI.userModel;
     final name = u.userName.value;
     final masked = _maskPhone(name);
-    return Container(
+    return Material(
+      type: MaterialType.transparency,
+      child: Container(
       width: 254,
       decoration: BoxDecoration(
         color: const Color(0xFFF9F9FA),
@@ -75,27 +78,12 @@ class _UUAccountPopover extends StatelessWidget {
             child: const Icon(Icons.person, size: 30, color: Color(0xFF2F6DE0)),
           ),
           const SizedBox(height: 12),
-          // account-3：手机号 18/700 + 灰「VIP」胶囊。
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(masked,
-                  style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                      color: Color(0xFF191919))),
-              const SizedBox(width: 6),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFE8E8E8),
-                  borderRadius: BorderRadius.circular(3),
-                ),
-                child: const Text('VIP',
-                    style: TextStyle(fontSize: 10, color: Color(0xFF8A8A8A))),
-              ),
-            ],
-          ),
+          // account-3：手机号（2026-12-21：去掉灰「VIP」胶囊，本项目无会员体系）。
+          Text(masked,
+              style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF191919))),
           const SizedBox(height: 18),
           // account-6：右上角门形退出图标。
           Divider(height: 1, color: const Color(0xFFECECEC)),
@@ -110,6 +98,7 @@ class _UUAccountPopover extends StatelessWidget {
             ),
           ),
         ],
+      ),
       ),
     );
   }
