@@ -25,6 +25,8 @@ import 'package:window_size/window_size.dart' as window_size;
 import '../widgets/button.dart';
 import '../widgets/uu_account.dart';
 import '../widgets/uu_account_popover.dart';
+import '../widgets/uu_cast_popover.dart';
+import '../widgets/uu_settings_dialog.dart';
 import '../widgets/uu_kit.dart';
 import '../widgets/uu_permission_guide.dart';
 
@@ -1263,11 +1265,13 @@ class _UUWindowActions extends StatelessWidget {
             // uistyle 2026-12-14: 这个位置只留图标，不绑功能 ——
             // 连过哪些设备在左栏已经能看，用户另有用途，先当占位。
             // 2026-12-20（U23）：图标造型按 UU 实机改为叠窗。
+            // 2026-12-20（cast-1~5）：叠窗图标点开「无线副屏」浮层（叠窗本体按
+            // topright-1 裁决不改）；铃铛按 topright-2 裁决不加。
             _actionIcon(
               context,
               icon: Icons.filter_none,
-              tooltip: '',
-              onTap: null,
+              tooltip: '无线副屏',
+              onTap: () => showUUCastPopover(context),
             ),
             _accountEntry(context),
             _menuEntry(context),
@@ -1354,9 +1358,8 @@ class _UUWindowActions extends StatelessWidget {
           uuShowPermissionGuide(context);
           break;
         case 'settings':
-          if (DesktopSettingPage.tabKeys.isNotEmpty) {
-            DesktopSettingPage.switch2page(DesktopSettingPage.tabKeys[0]);
-          }
+          // 2026-12-20（set_*）：UU 4-tab 设置窗；内部「完整设置」可进原生页。
+          showUUSettingsDialog(context);
           break;
         case 'help':
           launchUrl(Uri.parse('https://uuyc.163.com/'));

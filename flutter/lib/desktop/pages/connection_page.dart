@@ -23,6 +23,8 @@ import '../../models/platform_model.dart';
 import '../../desktop/widgets/material_mod_popup_menu.dart' as mod_menu;
 import '../../desktop/widgets/uu_all_devices.dart';
 import '../../desktop/widgets/uu_favorites.dart';
+import '../../desktop/widgets/uu_filetransfer_dialog.dart';
+import '../../desktop/widgets/uu_portmap_dialog.dart';
 import '../../desktop/widgets/uu_kit.dart';
 import '../widgets/uu_assist_local_card.dart';
 import '../../utils/wol.dart';
@@ -1287,12 +1289,18 @@ class _DeviceDetailPaneState extends State<_DeviceDetailPane> {
                             // uistyle: 只保留四项（终端、关机按产品决定不做），
                             // 右侧不再放「更多」格子 —— 弹层一并砍掉。
                             // 四项始终可点：在线状态误判时也能手动发起。
+                            // 2026-12-20（filetrans-1/2/3）：UU 视觉外壳 + 真实传输入口。
                             barItem(Icons.folder_outlined, '文件传输',
-                                () => _connectMode(file: true)),
+                                () => showUUFileTransferDialog(context,
+                                    onRealTransfer: () =>
+                                        _connectMode(file: true))),
                             barItem(Icons.play_circle_outline, '观看模式',
                                 _connectViewOnly),
+                            // 2026-12-20（portmap-1/2）：UU 视觉外壳 + 真实隧道入口。
                             barItem(Icons.settings_ethernet, '端口映射',
-                                () => _connectMode(tunnel: true)),
+                                () => showUUPortMapDialog(context,
+                                    onRealTunnel: () =>
+                                        _connectMode(tunnel: true))),
                             barItem(Icons.restart_alt_rounded, '重启',
                                 _confirmRestart,
                                 divider: false),
