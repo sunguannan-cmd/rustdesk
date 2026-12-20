@@ -1,5 +1,5 @@
 name: Flutter Nightly Build
-# build-trigger: 2026-12-20 17:52 (首页全量对齐 UU 实测 + 修复 uu_kit 的 gFFI 导入)
+# build-trigger: 2026-12-20 21:10 (补获基准图 25 项裁决: 权限弹窗/被控端/外设/键盘/分辨率)
 
 on:
   schedule:
