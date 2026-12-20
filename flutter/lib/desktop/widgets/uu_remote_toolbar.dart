@@ -1053,6 +1053,30 @@ class _UUControlCenterPanel extends StatefulWidget {
 
 class _UUControlCenterPanelState extends State<_UUControlCenterPanel> {
   int _hover = -1;
+  // 2026-12-21：鼠标离开控制中心区域后延迟关闭（留冗余，避免擦边/滚动误触）。
+  Timer? _leaveTimer;
+  bool _inside = false;
+
+  @override
+  void dispose() {
+    _leaveTimer?.cancel();
+    super.dispose();
+  }
+
+  void _onMenuEnter() {
+    _inside = true;
+    _leaveTimer?.cancel();
+    _leaveTimer = null;
+  }
+
+  void _onMenuExit() {
+    _inside = false;
+    _leaveTimer?.cancel();
+    _leaveTimer = Timer(const Duration(milliseconds: 260), () {
+      if (!mounted || _inside) return;
+      widget.closePanel();
+    });
+  }
 
   String _displayTitle() {
     final pi = widget.ffi.ffiModel.pi;
@@ -1178,7 +1202,13 @@ class _UUControlCenterPanelState extends State<_UUControlCenterPanel> {
               title: titles[i],
               icon: entries[i].icon,
               active: _hover == i,
-              onTap: () => setState(() => _hover = (_hover == i ? -1 : i)),
+              // 2026-12-21：悬停即自动展开二级菜单；点击不再反向收起（鼠标就在项上）。
+              onHover: () {
+                if (_hover != i) setState(() => _hover = i);
+              },
+              onTap: () {
+                if (_hover != i) setState(() => _hover = i);
+              },
             ),
             if (i == 0) ...[
               _UURow(
@@ -1219,19 +1249,34 @@ class _UUControlCenterPanelState extends State<_UUControlCenterPanel> {
         ],
       ),
     );
-    if (active == null) return mainCard;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _PanelCard(
-          width: active.subWidth,
-          maxHeight: widget.maxHeight,
-          child: active.content(context, widget.closePanel),
+    final body = active == null
+        ? mainCard
+        : Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _PanelCard(
+                width: active.subWidth,
+                maxHeight: widget.maxHeight,
+                child: active.content(context, widget.closePanel),
+              ),
+              const SizedBox(width: 8),
+              mainCard,
+            ],
+          );
+    // 2026-12-21：整体包一层 MouseRegion —— 鼠标离开一级菜单+二级菜单区域即关闭
+    // 控制中心；四周留 8pt 透明冗余并用 260ms 延迟兜底，下滑/擦边/切子菜单不误关。
+    // Padding(8) 会把内容推向右下，再用 Transform 平移 (-8 反向) 保持原视觉位置。
+    return Transform.translate(
+      offset: const Offset(8, -8),
+      child: MouseRegion(
+        onEnter: (_) => _onMenuEnter(),
+        onExit: (_) => _onMenuExit(),
+        child: Padding(
+          padding: const EdgeInsets.all(8),
+          child: body,
         ),
-        const SizedBox(width: 8),
-        mainCard,
-      ],
+      ),
     );
   }
 }

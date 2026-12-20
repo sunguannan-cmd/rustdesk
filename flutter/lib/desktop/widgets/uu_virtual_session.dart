@@ -48,7 +48,10 @@ class _UUVirtualSessionPageState extends State<UUVirtualSessionPage> {
       pi.displays.addAll([d1, d2]);
       pi.displaysCount.value = 2;
       pi.isSet.value = true;
-      CurrentDisplayState.init(f.id);
+      // 2026-12-21: 初始化全部会话共享状态（隐私/屏蔽输入/当前屏幕等）。
+      // 之前只初始化了 CurrentDisplayState，安全面板里 PrivacyModeState.find
+      // 抛异常导致整块空白；显示面板也同样依赖 PrivacyModeState。
+      initSharedStates(f.id);
       CurrentDisplayState.find(f.id).value = 0;
     } catch (_) {}
     return f;
@@ -57,7 +60,7 @@ class _UUVirtualSessionPageState extends State<UUVirtualSessionPage> {
   @override
   void dispose() {
     try {
-      CurrentDisplayState.delete(_ffi.id);
+      removeSharedStates(_ffi.id);
     } catch (_) {}
     super.dispose();
   }
