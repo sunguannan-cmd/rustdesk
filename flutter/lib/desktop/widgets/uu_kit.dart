@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/models/peer_model.dart';
-import 'package:flutter_hbb/models/platform_model.dart';
 
 /// UU 复刻规格 —— 所有数值量自 UU 远程 macOS 客户端实测截图（2x 图换算成逻辑 pt）。
 /// 这里集中放常量与最小可用组件，避免每个页面各写一套尺寸后互相漂移。

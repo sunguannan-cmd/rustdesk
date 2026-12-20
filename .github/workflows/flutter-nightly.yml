@@ -1,5 +1,5 @@
 name: Flutter Nightly Build
-# build-trigger: 2026-12-20 17:40 (首页全量对齐 UU 实测：隐藏系统标题栏/左栏图标与缩进/胶囊/⋮菜单/功能条/留白)
+# build-trigger: 2026-12-20 17:52 (首页全量对齐 UU 实测 + 修复 uu_kit 的 gFFI 导入)
 
 on:
   schedule:
