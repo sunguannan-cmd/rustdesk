@@ -1,5 +1,5 @@
 name: Flutter Nightly Build
-# build-trigger: 2026-12-20 21:10 (补获基准图 25 项裁决: 权限弹窗/被控端/外设/键盘/分辨率)
+# build-trigger: 2026-12-21 04:50 (☰ 菜单锚定 + 去 VIP + 浮层 Material + ⋮ 贴名 + 删副屏 + 虚拟连接预览)
 
 on:
   schedule:
