@@ -955,57 +955,7 @@ class _DeviceDetailPaneState extends State<_DeviceDetailPane> {
               ],
             ),
           ),
-          const SizedBox(height: 14),
-          // uistyle: 设备信息卡 —— UU 详情页在预览下方补一条「设备 ID / 连接方式」，
-          // 用浅灰圆角卡承载，不放密码（同账号免密，密码归账号体系）。
-          _uuInfoCard(context),
           const SizedBox(height: 18),
-        ],
-      ),
-    );
-  }
-
-  /// uistyle: 设备信息卡（设备 ID + 连接方式），对齐 UU 详情页的只读信息区。
-  Widget _uuInfoCard(BuildContext context) {
-    final p = widget.peer;
-    // 连接方式：同账号下的地址簿设备走 P2P 直连；强制中继才显示中继。
-    final connType = p.forceAlwaysRelay ? '中继' : '直连';
-    Widget infoRow(String label, String value) => Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-          child: Row(
-            children: [
-              SizedBox(
-                width: 72,
-                child: Text(
-                  label,
-                  style: TextStyle(fontSize: 13, color: UU.fg2(context)),
-                ),
-              ),
-              Expanded(
-                child: Text(
-                  value,
-                  style: TextStyle(
-                      fontSize: 13,
-                      color: UU.fg(context),
-                      fontWeight: FontWeight.w500),
-                ),
-              ),
-            ],
-          ),
-        );
-
-    return Container(
-      decoration: BoxDecoration(
-        color: UU.fill(context),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: UU.border(context)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          infoRow('设备 ID', formatID(p.id)),
-          Divider(height: 1, color: UU.border(context)),
-          infoRow('连接方式', connType),
         ],
       ),
     );
