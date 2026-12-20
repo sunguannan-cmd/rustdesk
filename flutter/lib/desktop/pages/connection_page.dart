@@ -237,6 +237,12 @@ class _ConnectionPageState extends State<ConnectionPage>
   @override
   void initState() {
     super.initState();
+    // 2026-12-20（empty-3）：UU 未登录/无设备时默认落在「全部设备」空态
+    // （居中插画 + 立即登录），而不是「开始协助」页。
+    if (!gFFI.userModel.isLogin) {
+      ConnectionPage.showAllDevices.value = true;
+      ConnectionPage.showFavorites.value = false;
+    }
     _allPeersLoader.init(setState);
     _idFocusNode.addListener(onFocusChanged);
     Get.put<TextEditingController>(fieldTextEditingController);
