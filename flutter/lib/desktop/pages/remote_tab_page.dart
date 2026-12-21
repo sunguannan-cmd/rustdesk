@@ -54,6 +54,9 @@ class _ConnectionTabPageState extends State<ConnectionTabPage> {
 
   _ConnectionTabPageState(Map<String, dynamic> params) {
     RemoteCountState.init();
+    // 招标模式：开窗方透传的窗口标题（投标机序号+备注）与绝对鼠标标记。
+    final bidWindowTitle = params['window_title'] as String?;
+    final bidForceAbsoluteMouse = params['multi_force_absolute_mouse'] == true;
     peerId = params['id'];
     final sessionId = params['session_id'];
     final tabWindowId = params['tab_window_id'];
@@ -72,7 +75,7 @@ class _ConnectionTabPageState extends State<ConnectionTabPage> {
           bind.setCurSessionId(sessionId: ffi.sessionId);
         }
         WindowController.fromWindowId(params['windowId'])
-            .setTitle(getWindowNameWithId(id));
+            .setTitle(bidWindowTitle ?? getWindowNameWithId(id));
         UnreadChatCountState.find(id).value = 0;
       };
       tabController.add(TabInfo(
@@ -104,9 +107,16 @@ class _ConnectionTabPageState extends State<ConnectionTabPage> {
           forceRelay: params['forceRelay'],
           isSharedPassword: params['isSharedPassword'],
           multiMode: params['multi_mode'] as String?,
+          forceAbsoluteMouse: bidForceAbsoluteMouse,
         ),
       ));
       _update_remote_count();
+      // 招标模式：覆盖 multi_window_manager 设置的默认标题，田字格里显示
+      // 「投标机 N · 备注」；onSelected 里也用同一标题，避免切 tab 时变回去。
+      if (bidWindowTitle != null) {
+        WindowController.fromWindowId(params['windowId'])
+            .setTitle(bidWindowTitle);
+      }
     }
     tabController.onRemoved = (_, id) => onRemoveId(id);
     rustDeskWinManager.setMethodHandler(_remoteMethodHandler);

@@ -24,6 +24,7 @@ import 'package:window_size/window_size.dart' as window_size;
 import '../widgets/button.dart';
 import '../widgets/uu_account.dart';
 import '../widgets/uu_account_popover.dart';
+import '../widgets/uu_bid_mode.dart';
 import '../widgets/uu_more_menu.dart';
 import '../widgets/uu_client_lock.dart';
 import '../widgets/uu_kit.dart';
@@ -1277,14 +1278,13 @@ class _UUWindowActions extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            // uistyle 2026-12-14: 这个位置只留图标，不绑功能。
-            // 2026-12-20（U23）：图标造型按 UU 实机改为叠窗。
-            // 2026-12-21：无线副屏功能整体删除（含浮层），此图标恢复为纯占位。
+            // 2026-12-22：改回四方格，作为招标模式入口（一键 4 路田字格监看）。
+            // 此前的叠窗是无线副屏占位，副屏功能已删，位置改作招标。
             _actionIcon(
               context,
-              icon: Icons.filter_none,
-              tooltip: '',
-              onTap: null,
+              icon: Icons.grid_view,
+              tooltip: '招标模式',
+              onTap: () => showUUBidMode(context),
             ),
             _accountEntry(context),
             _menuEntry(context),

@@ -1,0 +1,106 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_hbb/consts.dart';
+import 'package:flutter_hbb/models/platform_model.dart';
+
+/// 2026-12-22 招标模式：投标机身份配置。
+///
+/// 设计（用户 2026-12-22 拍板）：
+/// - 投标机 = 构建时预置的固定密码 + ID 白名单，本质仍是普通 RustDesk 设备，
+///   不需要额外账号、不需要服务端白名单、不需要改 Rust。
+/// - 4 台投标机写死同一固定密码（机器用，非人工输入）；主控端同一份代码自动带出。
+/// - 投标机用 ID 白名单只放行主控 ID —— 这就是「指定主控能连」的落点，
+///   用的是 RustDesk 现成的 kOptionIdWhitelist 能力。
+///
+/// 本文件只放配置常量与读写函数，不依赖 UI，便于构建脚本/其它端复用。
+
+/// 4 台投标机与主控端统一使用的固定密码（构建时预置，非人工输入）。
+/// 投标机把它写为 permanent password；主控端连接时由代码自动带出，用户不接触。
+/// 4 台投标机与主控端用同一份客户端代码，因此天然一致。
+/// 若后续改为服务端下发，只需把这里换成读取服务端配置，其余逻辑不用动。
+const String kBidFixedPassword = 'kXsxokyYa5gOAOpKnmDS515w0nTKn3GV';
+
+/// 本地配置 key：主控端保存的 4 台投标机 ID / 别名。
+/// 值是 JSON 字符串：[{"id":"...","alias":"..."}, ...] 最多 4 条。
+const String kBidMachinesKey = 'uu-bid-machines';
+
+/// 本地配置 key：本机是否为投标机（'Y'/'N'）。
+const String kBidMachineModeKey = 'uu-bid-machine-mode';
+
+/// 本地配置 key：主控 ID（投标机白名单里放的就是它）。
+const String kBidControllerIdKey = 'uu-bid-controller-id';
+
+/// 预置主控 ID（构建时写死，投标机设为投标机时自动写入 ID 白名单）。
+/// 空串表示不预置，退回到界面上人工填写的 kBidControllerIdKey。
+/// TODO(vendor): 定下主控这台 Mac 的 RustDesk ID 后填这里。
+const String kBidPresetControllerId = '';
+
+class BidMachine {
+  final String id;
+  final String alias;
+
+  const BidMachine({required this.id, required this.alias});
+
+  Map<String, dynamic> toJson() => {'id': id, 'alias': alias};
+
+  static BidMachine fromJson(Map<String, dynamic> json) => BidMachine(
+        id: (json['id'] ?? '').toString(),
+        alias: (json['alias'] ?? '').toString(),
+      );
+}
+
+/// 读取主控端保存的投标机列表（最多 4 台）。
+List<BidMachine> bidLoadMachines() {
+  try {
+    final raw = bind.mainGetLocalOption(key: kBidMachinesKey);
+    if (raw.isEmpty) return const [];
+    final decoded = jsonDecode(raw);
+    if (decoded is! List) return const [];
+    return decoded
+        .whereType<Map<String, dynamic>>()
+        .map(BidMachine.fromJson)
+        .where((m) => m.id.trim().isNotEmpty)
+        .take(4)
+        .toList(growable: false);
+  } catch (e) {
+    debugPrint('bidLoadMachines failed: $e');
+    return const [];
+  }
+}
+
+/// 保存主控端投标机列表（截断到 4 台）。
+Future<void> bidSaveMachines(List<BidMachine> machines) async {
+  final list = machines.take(4).map((m) => m.toJson()).toList();
+  await bind.mainSetLocalOption(key: kBidMachinesKey, value: jsonEncode(list));
+}
+
+bool bidIsMachineMode() =>
+    bind.mainGetLocalOption(key: kBidMachineModeKey) == 'Y';
+
+Future<void> bidSetMachineMode(bool on) async {
+  await bind.mainSetLocalOption(
+      key: kBidMachineModeKey, value: on ? 'Y' : 'N');
+
+  if (on) {
+    // 投标机：写固定永久密码 + 只放行主控 ID（现有能力，零服务端改动）。
+    await bind.mainSetPermanentPasswordWithResult(password: kBidFixedPassword);
+    // 优先用构建时预置的主控 ID；没预置才用界面上人工填的。
+    final controllerId = kBidPresetControllerId.trim().isNotEmpty
+        ? kBidPresetControllerId.trim()
+        : bind.mainGetLocalOption(key: kBidControllerIdKey).trim();
+    if (controllerId.isNotEmpty) {
+      await bind.mainSetOption(key: kOptionIdWhitelist, value: controllerId);
+    }
+  } else {
+    // 关闭投标机身份：清掉白名单（密码保留，避免误改用户既有密码）。
+    await bind.mainSetOption(key: kOptionIdWhitelist, value: '');
+  }
+}
+
+String bidControllerId() =>
+    bind.mainGetLocalOption(key: kBidControllerIdKey);
+
+Future<void> bidSetControllerId(String id) async {
+  await bind.mainSetLocalOption(key: kBidControllerIdKey, value: id.trim());
+}

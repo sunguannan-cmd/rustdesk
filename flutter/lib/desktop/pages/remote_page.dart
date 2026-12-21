@@ -50,6 +50,7 @@ class RemotePage extends StatefulWidget {
     this.forceRelay,
     this.isSharedPassword,
     this.multiMode,
+    this.forceAbsoluteMouse = false,
   }) : super(key: key) {
     initSharedStates(id);
   }
@@ -69,6 +70,9 @@ class RemotePage extends StatefulWidget {
   /// rotate  = 轮换操作（只有前台那一路保持原画质并可输入）
   /// monitor = 并排监看（全部常驻低画质 + 只读）
   final String? multiMode;
+  /// 招标模式 4 路田字格：强制绝对鼠标，保证光标可自由跨窗口点击切换。
+  /// 相对鼠标会把光标锁在单个窗口内，导致无法点击另一路切入操作。
+  final bool forceAbsoluteMouse;
   final SimpleWrapper<State<RemotePage>?> _lastState = SimpleWrapper(null);
   final DesktopTabController? tabController;
 
@@ -157,6 +161,10 @@ class _RemotePageState extends State<RemotePage>
   void initState() {
     super.initState();
     _ffi = FFI(widget.sessionId);
+    // 招标模式：4 路平铺需保持光标可跨窗口，相对鼠标会把光标锁死在单窗口。
+    if (widget.forceAbsoluteMouse) {
+      _ffi.inputModel.relativeMouseMode.value = false;
+    }
     _initMultiSessionMode();
     if (isMacOS) {
       // SchedulerBinding.instance.lifecycleState is null in the first connection in a new window.
@@ -538,12 +546,15 @@ class _RemotePageState extends State<RemotePage>
 
   void _initMultiSessionMode() {
     if (!_multiEnabled) return;
-    if (_multiMonitor) {
-      // 并排监看：不等失焦，进入会话后直接降载
-      Future.delayed(const Duration(milliseconds: 800), () {
-        if (mounted) unawaited(_multiDegradeForBackground());
-      });
-    }
+    // monitor 常驻只读。rotate 下刚开 4 路时，后台窗口可能从未收到
+    // onWindowBlur（窗口创建即处于非前台），4 路会同时跑高码率互相挤带宽。
+    // 延迟检查一次焦点：非前台即降载；前台那路由 onWindowFocus 保持画质。
+    Future.delayed(const Duration(milliseconds: 800), () {
+      if (!mounted) return;
+      if (_multiMonitor || !stateGlobal.isFocused.value) {
+        unawaited(_multiDegradeForBackground());
+      }
+    });
   }
 
   Future<void> _multiDegradeForBackground() async {

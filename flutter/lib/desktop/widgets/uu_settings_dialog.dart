@@ -12,6 +12,8 @@ import 'package:flutter_hbb/desktop/pages/desktop_home_page.dart'
 import 'package:flutter_hbb/desktop/pages/desktop_keyboard_shortcuts_page.dart';
 import 'package:flutter_hbb/desktop/widgets/remote_toolbar.dart'
     show EdgeThicknessControl;
+import 'package:flutter_hbb/desktop/widgets/uu_bid_config.dart';
+import 'package:flutter_hbb/desktop/widgets/uu_bid_mode.dart';
 import 'package:flutter_hbb/desktop/widgets/uu_privacy_enhance.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_hbb/models/server_model.dart';
@@ -682,6 +684,7 @@ class _UUSettingsSecurityTabState extends State<UUSettingsSecurityTab> {
         ..._password(context),
         ..._more(context),
         _clientLockSection(),
+        _bidMachineSection(),
       ],
     );
     if (!_locked) return content;
@@ -1041,6 +1044,20 @@ class _UUSettingsSecurityTabState extends State<UUSettingsSecurityTab> {
         sub: '离开时锁定客户端，防止他人修改设置或退出（与菜单「安全锁定」相同）',
         action: '设置',
         onTap: () => uuShowClientLockDialog(context),
+      ),
+    ]);
+  }
+
+  Widget _bidMachineSection() {
+    final on = bidIsMachineMode();
+    return USection(title: '招标', children: [
+      UActionRow(
+        title: '投标机',
+        sub: on
+            ? '已启用：使用统一密码，仅允许主控 ID ${bidControllerId()} 连接'
+            : '把本机设为投标机：统一固定密码 + 只允许指定主控 ID 连接',
+        action: on ? '已启用' : '设置',
+        onTap: () => uuShowBidMachineDialog(context),
       ),
     ]);
   }
