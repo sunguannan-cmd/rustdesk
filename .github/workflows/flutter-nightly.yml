@@ -1,5 +1,5 @@
 name: Flutter Nightly Build
-# build-trigger: 2026-12-22 03:25 (FlowHub品牌落位:白底应用图标五端+托盘/通知单色标+登录弹窗流形标字标+首页左栏锁标+窗口图标)
+# build-trigger: 2026-12-22 05:08 (招标模式隐性化:直进田字格/关任一格全退/标题去ID/预置主控ID + 左栏上提 + 登录logo46 + FlowHub标题/二级弹窗小标/空态水印)
 
 on:
   schedule:

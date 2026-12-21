@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'uu_kit.dart';
+
 /// 2026-12-20（portmap-1/2、pm_dialog-1~4）：UU「端口映射」独立窗 920×680，
 /// 设备行 + 映射列表 + 空态；右上「添加」开 496×394 四行表单弹窗。
 /// 视觉外壳；真实 TCP 隧道仍走会话内功能。
@@ -40,9 +42,7 @@ class UUPortMapDialog extends StatelessWidget {
                       SizedBox(width: 7),
                       _L(Color(0xFF28C840)),
                     ])),
-                const Text('端口映射',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600,
-                        color: Color(0xFF1A1A1A))),
+                const UUMarkTitle('端口映射'),
               ]),
             ),
             // portmap-1：设备行 + 工具栏。

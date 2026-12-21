@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 
+import 'uu_kit.dart';
+
 /// 2026-12-21：☰ 菜单「安全锁定」= 网易 UU 远程的官方语义：客户端锁定。
 /// - 首次点击：设置 8–16 位安全密码并立即锁定；
 /// - 已设过密码：确认后立即锁定；
@@ -322,11 +324,7 @@ Widget _shell({
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title,
-              style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                  color: Color(0xFF1A1A1A))),
+          UUMarkTitle(title, fontSize: 16),
           const SizedBox(height: 8),
           Text(desc,
               style: const TextStyle(

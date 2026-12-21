@@ -31,10 +31,18 @@ const String kBidMachineModeKey = 'uu-bid-machine-mode';
 /// 本地配置 key：主控 ID（投标机白名单里放的就是它）。
 const String kBidControllerIdKey = 'uu-bid-controller-id';
 
+/// 本地配置 key：本机作为投标机时登记的槽位（1–4）与机器名（备注）。
+const String kBidMachineSlotKey = 'uu-bid-machine-slot';
+const String kBidMachineAliasKey = 'uu-bid-machine-alias';
+
+/// 主窗口事件：任一招标窗口被关闭 → 主控端统一退出全部招标窗口。
+/// 子窗口（remote_tab_page）在最后一个标签关闭时发给主窗口。
+const String kWindowEventBidExit = 'uu_bid_exit';
+
 /// 预置主控 ID（构建时写死，投标机设为投标机时自动写入 ID 白名单）。
-/// 空串表示不预置，退回到界面上人工填写的 kBidControllerIdKey。
-/// TODO(vendor): 定下主控这台 Mac 的 RustDesk ID 后填这里。
-const String kBidPresetControllerId = '';
+/// 2026-12-22：填主控这台 Mac 的 RustDesk ID（本机 1104348092），
+/// 投标机白名单只放行它；空串时才退回界面人工填写的 kBidControllerIdKey。
+const String kBidPresetControllerId = '1104348092';
 
 class BidMachine {
   final String id;
@@ -86,9 +94,7 @@ Future<void> bidSetMachineMode(bool on) async {
     // 投标机：写固定永久密码 + 只放行主控 ID（现有能力，零服务端改动）。
     await bind.mainSetPermanentPasswordWithResult(password: kBidFixedPassword);
     // 优先用构建时预置的主控 ID；没预置才用界面上人工填的。
-    final controllerId = kBidPresetControllerId.trim().isNotEmpty
-        ? kBidPresetControllerId.trim()
-        : bind.mainGetLocalOption(key: kBidControllerIdKey).trim();
+    final controllerId = bidEffectiveControllerId();
     if (controllerId.isNotEmpty) {
       await bind.mainSetOption(key: kOptionIdWhitelist, value: controllerId);
     }
@@ -101,6 +107,25 @@ Future<void> bidSetMachineMode(bool on) async {
 String bidControllerId() =>
     bind.mainGetLocalOption(key: kBidControllerIdKey);
 
+/// 投标机白名单里实际会写入的主控 ID：预置值优先，其次才是界面/本地保存的值。
+String bidEffectiveControllerId() {
+  final preset = kBidPresetControllerId.trim();
+  if (preset.isNotEmpty) return preset;
+  return bidControllerId().trim();
+}
+
 Future<void> bidSetControllerId(String id) async {
   await bind.mainSetLocalOption(key: kBidControllerIdKey, value: id.trim());
+}
+
+/// 本机作为投标机登记的槽位（0 表示未登记）与机器名。
+int bidMachineSlot() =>
+    int.tryParse(bind.mainGetLocalOption(key: kBidMachineSlotKey)) ?? 0;
+
+String bidMachineAlias() =>
+    bind.mainGetLocalOption(key: kBidMachineAliasKey);
+
+Future<void> bidSaveMachineIdentity({required int slot, required String alias}) async {
+  await bind.mainSetLocalOption(key: kBidMachineSlotKey, value: '$slot');
+  await bind.mainSetLocalOption(key: kBidMachineAliasKey, value: alias.trim());
 }

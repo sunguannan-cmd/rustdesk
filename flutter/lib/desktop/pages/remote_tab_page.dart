@@ -12,6 +12,7 @@ import 'package:flutter_hbb/models/state_model.dart';
 import 'package:flutter_hbb/desktop/pages/remote_page.dart';
 import 'package:flutter_hbb/desktop/widgets/remote_toolbar.dart';
 import 'package:flutter_hbb/desktop/widgets/tabbar_widget.dart';
+import 'package:flutter_hbb/desktop/widgets/uu_bid_config.dart';
 import 'package:flutter_hbb/desktop/widgets/material_mod_popup_menu.dart'
     as mod_menu;
 import 'package:flutter_hbb/desktop/widgets/popup_menu.dart';
@@ -49,6 +50,8 @@ class _ConnectionTabPageState extends State<ConnectionTabPage> {
   String? peerId;
   bool _isScreenRectSet = false;
   int? _display;
+  // 招标模式窗口：最后一格被关闭时通知主窗口统一退出全部招标窗口。
+  bool _bidWindow = false;
 
   var connectionMap = RxList<Widget>.empty(growable: true);
 
@@ -57,6 +60,7 @@ class _ConnectionTabPageState extends State<ConnectionTabPage> {
     // 招标模式：开窗方透传的窗口标题（投标机序号+备注）与绝对鼠标标记。
     final bidWindowTitle = params['window_title'] as String?;
     final bidForceAbsoluteMouse = params['multi_force_absolute_mouse'] == true;
+    _bidWindow = params['bid_window'] == true;
     peerId = params['id'];
     final sessionId = params['session_id'];
     final tabWindowId = params['tab_window_id'];
@@ -372,6 +376,12 @@ class _ConnectionTabPageState extends State<ConnectionTabPage> {
 
   void onRemoveId(String id) async {
     if (tabController.state.value.tabs.isEmpty) {
+      // 招标模式：关闭任意一格（红灯/关闭按钮/任务栏关闭）→ 通知主窗口
+      // 把其余几格一起退出并轻提示。主窗口自己退出时已先清空名单，不受影响。
+      if (_bidWindow) {
+        unawaited(rustDeskWinManager.call(
+            WindowType.Main, kWindowEventBidExit, {'windowId': windowId()}));
+      }
       // Keep calling until the window status is hidden.
       //
       // Workaround for Windows:

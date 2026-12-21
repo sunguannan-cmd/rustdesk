@@ -165,9 +165,9 @@ class _UUAccountDialogState extends State<UUAccountDialog> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const SizedBox(height: 34),
+            const SizedBox(height: 40),
             _logoRow(),
-            const SizedBox(height: 26),
+            const SizedBox(height: 24),
             Flexible(
               child: Obx(() {
                 final loggedIn = gFFI.userModel.isLogin;
@@ -227,14 +227,14 @@ class _UUAccountDialogState extends State<UUAccountDialog> {
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         // 2026-12-22：FlowHub 品牌落位。原 UU 位置的占位（蓝方块+纸飞机+「远程协助」）
-        // 换成彩色流形标 + FlowHub 字标；尺寸、间距与原来一致，不动布局。
+        // 换成彩色流形标 + FlowHub 字标。按检查报告建议放大到 46 / 30，间距 12。
         Image.asset('assets/uu_flowhub_mark.png',
-            height: 34, width: 34, fit: BoxFit.contain),
-        const SizedBox(width: 10),
+            height: 46, width: 46, fit: BoxFit.contain),
+        const SizedBox(width: 12),
         const Text(
           'FlowHub',
           style: TextStyle(
-              fontSize: 25,
+              fontSize: 30,
               fontWeight: FontWeight.w700,
               letterSpacing: 0.2,
               color: Color(0xFF17213A)),

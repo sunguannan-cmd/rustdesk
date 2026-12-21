@@ -15,9 +15,10 @@ class UU {
   const UU._();
 
   // ---- 骨架 ----
-  // 2026-12-20 实测：隐藏系统标题栏后，窗口顶到「我的设备」组头中心 63.75，组头高 36
-  // → 顶部留白 63.75 - 18 = 46。
-  static const double titleBarHeight = 46;
+  // 2026-12-22：用户「左上角除了苹果自带的，有块空白，整体上提」。
+  // 主窗口顶部系统标题栏已承载红黄绿，这里只留 8pt 给拖动/双击最大化，
+  // 左栏首行「我的设备」紧贴窗口顶部，不再有整块空白。
+  static const double titleBarHeight = 8;
   static const double leftPaneWidth = 247;
   static const double rowHeight = 36;
   static const double rowRadius = 6;
@@ -81,6 +82,37 @@ class UU {
       TextStyle(fontSize: 15, fontWeight: FontWeight.w600);
   static const TextStyle cardName = TextStyle(fontSize: 14.5);
   static const TextStyle caption = TextStyle(fontSize: 12.5, height: 1.5);
+}
+
+/// 二级弹窗标题：18px 彩色流形标 + 标题文字，克制不抢眼。
+/// 用在设置 / 文件传输 / 端口映射 / 安全锁定等只有文字标题的窗口。
+class UUMarkTitle extends StatelessWidget {
+  final String text;
+  final double fontSize;
+  final Color color;
+  const UUMarkTitle(
+    this.text, {
+    Key? key,
+    this.fontSize = 14,
+    this.color = const Color(0xFF1A1A1A),
+  }) : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Image.asset('assets/uu_flowhub_mark.png',
+            width: 18, height: 18, fit: BoxFit.contain),
+        const SizedBox(width: 8),
+        Text(text,
+            style: TextStyle(
+                fontSize: fontSize,
+                fontWeight: FontWeight.w600,
+                color: color)),
+      ],
+    );
+  }
 }
 
 /// 左栏可折叠的分组标题：图标 + 组名 + 右上折叠箭头，整行可点。

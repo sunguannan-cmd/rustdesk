@@ -24,6 +24,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../common/widgets/dialog.dart';
 import 'uu_client_lock.dart';
+import 'uu_kit.dart';
 import 'uu_settings_support.dart';
 import 'uu_settings_widgets.dart';
 
@@ -72,11 +73,7 @@ class _UUSettingsDialogState extends State<UUSettingsDialog> {
               height: 34,
               width: double.infinity,
               child: Center(
-                child: Text('设置',
-                    style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: Color(0xFF1A1A1A))),
+                child: const UUMarkTitle('设置'),
               ),
             ),
             Container(
@@ -1054,7 +1051,7 @@ class _UUSettingsSecurityTabState extends State<UUSettingsSecurityTab> {
       UActionRow(
         title: '投标机',
         sub: on
-            ? '已启用：使用统一密码，仅允许主控 ID ${bidControllerId()} 连接'
+            ? '已启用：使用统一密码，仅允许主控 ID ${bidEffectiveControllerId()} 连接'
             : '把本机设为投标机：统一固定密码 + 只允许指定主控 ID 连接',
         action: on ? '已启用' : '设置',
         onTap: () => uuShowBidMachineDialog(context),

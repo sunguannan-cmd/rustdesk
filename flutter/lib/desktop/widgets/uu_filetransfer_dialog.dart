@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'uu_kit.dart';
+
 /// 2026-12-20（filetrans-1/2/3）：UU「文件传输」独立窗 962×616，
 /// 双栏文件浏览（本机 ↔ 远端）+ 中间「发送」按钮 + 下方传输列表。
 /// 视觉外壳；真实文件传输仍走会话内功能（见底部按钮）。
@@ -42,11 +44,7 @@ class UUFileTransferDialog extends StatelessWidget {
                       SizedBox(width: 7),
                       _L(Color(0xFF28C840)),
                     ])),
-                const Text('文件传输',
-                    style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: Color(0xFF1A1A1A))),
+                const UUMarkTitle('文件传输'),
               ]),
             ),
             Expanded(

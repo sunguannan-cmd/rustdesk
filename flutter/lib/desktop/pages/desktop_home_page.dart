@@ -24,6 +24,7 @@ import 'package:window_size/window_size.dart' as window_size;
 import '../widgets/button.dart';
 import '../widgets/uu_account.dart';
 import '../widgets/uu_account_popover.dart';
+import '../widgets/uu_bid_config.dart';
 import '../widgets/uu_bid_mode.dart';
 import '../widgets/uu_more_menu.dart';
 import '../widgets/uu_client_lock.dart';
@@ -368,6 +369,8 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                     ),
                   ),
                 ),
+                // 2026-12-22：FlowHub 锁标落位在导航栏左下角（高 40px）。
+                const _UULeftPaneBrand(),
               ],
             ),
           );
@@ -854,6 +857,12 @@ class _DesktopHomePageState extends State<DesktopHomePage>
         await rustDeskWinManager.registerActiveWindow(call.arguments["id"]);
       } else if (call.method == kWindowEventHide) {
         await rustDeskWinManager.unregisterActiveWindow(call.arguments['id']);
+      } else if (call.method == kWindowEventBidExit) {
+        // 招标模式：任一投标机窗口关闭 → 其余几格一起退出并轻提示。
+        final args = call.arguments;
+        final raw = args is Map ? args['windowId'] : args;
+        final wId = raw is int ? raw : int.tryParse('$raw') ?? -1;
+        await bidHandleWindowClosed(wId);
       } else if (call.method == kWindowConnect) {
         await connectMainDesktop(
           call.arguments['id'],
@@ -1226,9 +1235,32 @@ void setPasswordDialog({VoidCallback? notEmptyCallback}) async {
   });
 }
 
-/// uistyle: 左栏顶部的标题栏让位区。
-/// 窗口用 window_manager 的 TitleBarStyle.hidden，红黄绿仍由系统绘制在
-/// (12, 38) 附近，这一块只负责两件事：把首行下推到 UU 的 y=82，以及接管拖动。
+/// uistyle: 左栏底部品牌位 —— FlowHub 横版锁标，放在导航栏左下角。
+/// 40 高（源图 854×256，约 133 宽），左边距 18、下边距 16；纯展示不拦截点击。
+class _UULeftPaneBrand extends StatelessWidget {
+  const _UULeftPaneBrand();
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 18, right: 12, top: 6, bottom: 16),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: IgnorePointer(
+          child: Image.asset(
+            'assets/uu_flowhub_lockup.png',
+            height: 40,
+            fit: BoxFit.contain,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// uistyle: 左栏顶部的拖动留白（8pt）。
+/// 红黄绿已由系统标题栏绘制；这里只保留一条很窄的拖动/双击最大化区域，
+/// 让左栏首行「我的设备」整体上提，不再留整块空白。
 class _UULeftPaneHeader extends StatelessWidget {
   const _UULeftPaneHeader();
 
@@ -1246,23 +1278,9 @@ class _UULeftPaneHeader extends StatelessWidget {
             windowManager.maximize();
           }
         },
-        // 2026-12-22：FlowHub 品牌落位。左栏顶部原来就是「后期 logo + 应用名」留白区：
-        // macOS 让开系统红黄绿（左 76），其余平台贴左 14；小号横版锁标高 16。
-        child: SizedBox(
-          height: UU.titleBarHeight,
-          width: double.infinity,
-          child: Padding(
-            padding: EdgeInsets.only(left: isMacOS ? 76 : 14),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Image.asset(
-                'assets/uu_flowhub_lockup.png',
-                height: 16,
-                fit: BoxFit.contain,
-              ),
-            ),
-          ),
-        ),
+        // 2026-12-22：FlowHub 品牌落位。左栏顶部只留白给红黄绿和拖动，
+        // 锁标挪到左栏底部（导航栏左下角），见 _UULeftPaneBrand。
+        child: const SizedBox(height: UU.titleBarHeight, width: double.infinity),
       ),
     );
   }
@@ -1300,7 +1318,10 @@ class _UUWindowActions extends StatelessWidget {
               context,
               icon: Icons.grid_view,
               tooltip: '招标模式',
-              onTap: () => showUUBidMode(context),
+              onTap: () {
+                // 直接进入 4 路田字格（无面板、不露 ID）；监看中再点一次=退出。
+                showUUBidMode(context);
+              },
             ),
             _accountEntry(context),
             _menuEntry(context),

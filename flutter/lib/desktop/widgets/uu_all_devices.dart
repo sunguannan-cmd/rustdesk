@@ -199,10 +199,30 @@ class UUEmptyIllustration extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // 2026-12-22：右下角叠一枚 44px、30% 透明度的流形标当水印，不改文案与布局。
     return SizedBox(
-      width: 104,
-      height: 78,
-      child: CustomPaint(painter: _EmptyBoxPainter(color)),
+      width: 112,
+      height: 86,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned(
+            left: 0,
+            bottom: 0,
+            child: CustomPaint(
+                size: const Size(104, 78), painter: _EmptyBoxPainter(color)),
+          ),
+          Positioned(
+            right: 0,
+            bottom: 0,
+            child: Opacity(
+              opacity: 0.30,
+              child: Image.asset('assets/uu_flowhub_mark.png',
+                  width: 44, height: 44, fit: BoxFit.contain),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
