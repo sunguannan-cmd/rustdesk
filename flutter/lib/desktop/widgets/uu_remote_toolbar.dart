@@ -19,7 +19,9 @@ import 'package:get/get.dart';
 
 // ---- UU 远程风格会话顶栏 / 控制中心 ----
 // 视觉参照网易 UU 远程会话内界面：顶部一条悬浮栏（左：显示屏 + 信号计时；
-// 右：控制中心 + 最小化/全屏/关闭），控制中心为白色卡片，一级分组带子面板。
+// 右：仅控制中心）。2026-12-21：删掉自造的最小化/全屏/关闭三按钮 ——
+// macOS 系统已有左上红黄绿三点承担同功能，且 UU 原版此区域只有控制中心；
+// 全屏/退出远控仍在控制中心菜单内，不丢功能。
 const _uuBlue = Color(0xFF3D7DF6);
 const _uuInk = Color(0xFF1A1A1A);
 const _uuInk2 = Color(0xFF5F6673);
@@ -220,6 +222,9 @@ class _UURemoteTopBarState extends State<UURemoteTopBar> {
       padding: const EdgeInsets.symmetric(horizontal: 12),
       child: Row(
         children: [
+          // 2026-12-21：macOS 系统把红黄绿三点画在窗口左上角 (~x12..68)，
+          // 与「显示屏1」胶囊重叠。留一段让位区，跟 UU 图一致（三点后才是内容）。
+          if (isMacOS) const SizedBox(width: 62),
           KeyedSubtree(
             key: _monitorKey,
             child: _UUDisplayPill(
@@ -241,23 +246,6 @@ class _UURemoteTopBarState extends State<UURemoteTopBar> {
               open: _panelOpen,
               onTap: _toggleControlCenter,
             ),
-          ),
-          const SizedBox(width: 6),
-          _UUWindowButton(
-            icon: Icons.remove,
-            tooltip: translate('Minimize'),
-            onTap: widget.minimize,
-          ),
-          _UUWindowButton(
-            icon: Icons.fullscreen,
-            tooltip: translate('Fullscreen'),
-            onTap: () => widget.setFullscreen(!stateGlobal.fullscreen.isTrue),
-          ),
-          _UUWindowButton(
-            icon: Icons.close,
-            tooltip: translate('Close'),
-            danger: true,
-            onTap: widget.onClose,
           ),
         ],
       ),

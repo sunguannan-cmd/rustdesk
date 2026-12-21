@@ -1,40 +1,45 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_hbb/desktop/pages/desktop_setting_page.dart';
-import 'package:url_launcher/url_launcher.dart';
 
+import 'package:flutter_hbb/models/platform_model.dart';
+
+import 'uu_client_lock.dart';
 import 'uu_permission_guide.dart';
 import 'uu_virtual_session.dart';
 import 'uu_settings_dialog.dart';
 
 /// 2026-12-21：右上 ☰ 菜单改为锚定浮层（右对齐胶囊、top: 48），与头像浮层一致。原先用 PopupMenuButton + offset(-120, 46)，菜单被整体左移、偏离按钮。
+Future<void> _showAbout(BuildContext context) async {
+  var version = '';
+  try {
+    version = await bind.mainGetVersion();
+  } catch (_) {}
+  if (!context.mounted) return;
+  showAboutDialog(
+    context: context,
+    applicationName: bind.mainGetAppNameSync(),
+    applicationVersion: version,
+  );
+}
+
 void showUUMoreMenu(BuildContext context) {
   void handle(String v) {
     switch (v) {
       case 'secure':
-        uuShowPermissionGuide(context);
+        // 2026-12-21: per UU, 安全锁定 = client lock (not permissions).
+        // Permission guide is only auto-shown once on first launch.
+        uuShowClientLockDialog(context);
         break;
       case 'settings':
-        // 2026-12-20（set_*）：UU 4-tab 设置窗；内部「完整设置」可进原生页。
+        // 2026-12-21：UU 4-tab 设置窗，原生设置内容已全部并进来。
         showUUSettingsDialog(context);
         break;
-      case 'help':
-        launchUrl(Uri.parse('https://uuyc.163.com/'));
-        break;
-      case 'service':
-        launchUrl(Uri.parse('https://uuyc.163.com/'));
+      case 'perm':
+        // 2026-12-21：按基准 12-14 拍板，权限引导手动入口 = ☰ 菜单 → 系统权限。
+        // 「安全锁定」已按 UU 官方改成客户端锁，权限不再挂在它下面。
+        uuShowPermissionGuide(context);
         break;
       case 'about':
-        showAboutDialog(
-          context: context,
-          applicationName: 'RustDesk',
-          applicationVersion: '1.5.5',
-        );
-        break;
-      case 'update':
-        // 检查更新归设置页的更新入口；此菜单只做跳转。
-        if (DesktopSettingPage.tabKeys.isNotEmpty) {
-          DesktopSettingPage.switch2page(DesktopSettingPage.tabKeys[0]);
-        }
+        _showAbout(context);
         break;
       case 'preview':
         // 2026-12-21：虚拟连接（未连接时预览会话内全部菜单）。
@@ -79,26 +84,22 @@ class _UUMoreMenu extends StatelessWidget {
   static const _items = <List<String>>[
     ['secure', '安全锁定'],
     ['settings', '设置'],
-    ['help', '帮助与反馈'],
-    ['service', '在线客服'],
+    ['perm', '系统权限'],
     ['about', '关于'],
-    ['update', '检查更新'],
     ['preview', '虚拟连接预览'],
   ];
   static const _icons = <String, IconData>{
     'secure': Icons.lock_outlined,
     'settings': Icons.settings_outlined,
-    'help': Icons.help_outline,
-    'service': Icons.headset_mic_outlined,
+    'perm': Icons.verified_user_outlined,
     'about': Icons.info_outline,
-    'update': Icons.system_update_outlined,
     'preview': Icons.play_circle_outline,
   };
 
   @override
   Widget build(BuildContext context) {
     // 2026-12-20（menu-1/2）：UU 4.48.4 的 ☰ 浮层、圆角≈12、底 #F9F8F7 + 投影，
-    // 六项 + 分隔线，图标 16 黑线 + 文字 15/500。
+    // 菜单项按用户要求精简：安全锁定/设置/关于 + 分隔线 + 虚拟连接预览。
     // 外层 Material 同时给文字提供 Material 祖先，避免 debug 黄色下划线。
     Widget row(String v, String label) => InkWell(
           onTap: () => onPick(v),
@@ -125,7 +126,7 @@ class _UUMoreMenu extends StatelessWidget {
       padding: EdgeInsets.symmetric(horizontal: 12),
       child: Divider(height: 1, color: Color(0xFFE6E4E1)),
     );
-    const mainKeys = ['secure', 'settings', 'help', 'service', 'about'];
+    const mainKeys = ['secure', 'settings', 'perm', 'about'];
 
     return Material(
       color: const Color(0xFFF9F8F7),
@@ -141,9 +142,6 @@ class _UUMoreMenu extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               for (final it in _items.where((e) => mainKeys.contains(e[0])))
-                row(it[0], it[1]),
-              sep,
-              for (final it in _items.where((e) => e[0] == 'update'))
                 row(it[0], it[1]),
               sep,
               for (final it in _items.where((e) => e[0] == 'preview'))

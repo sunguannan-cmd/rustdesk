@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_hbb/desktop/pages/desktop_setting_page.dart';
+import 'package:flutter_hbb/desktop/widgets/uu_settings_dialog.dart';
 
 class WebSettingsPage extends StatelessWidget {
   const WebSettingsPage({Key? key}) : super(key: key);
@@ -12,15 +12,7 @@ class WebSettingsPage extends StatelessWidget {
   Widget _buildDesktopButton(BuildContext context) {
     return IconButton(
       icon: const Icon(Icons.more_vert),
-      onPressed: () {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (BuildContext context) =>
-                DesktopSettingPage(initialTabkey: SettingsTabKey.general),
-          ),
-        );
-      },
+      onPressed: () => showUUSettingsDialog(context),
     );
   }
 }

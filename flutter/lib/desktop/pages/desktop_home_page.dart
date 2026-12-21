@@ -25,6 +25,7 @@ import '../widgets/button.dart';
 import '../widgets/uu_account.dart';
 import '../widgets/uu_account_popover.dart';
 import '../widgets/uu_more_menu.dart';
+import '../widgets/uu_client_lock.dart';
 import '../widgets/uu_kit.dart';
 import '../widgets/uu_permission_guide.dart';
 
@@ -79,8 +80,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     super.build(context);
     final isIncomingOnly = bind.isIncomingOnly();
     // uistyle: 照 UU —— 左栏靠底色分層，不画分隔线；右上角浮一组功能图标。
-    return _buildBlock(
-        child: Stack(
+    final home = Stack(
       children: [
         Positioned.fill(
           child: Row(
@@ -94,7 +94,20 @@ class _DesktopHomePageState extends State<DesktopHomePage>
         if (!isIncomingOnly)
           Positioned(top: 4, right: 6, child: _UUWindowActions()),
       ],
-    ));
+    );
+    // 2026-12-21: client lock overlay (set from menu 安全锁定).
+    return _buildBlock(
+      child: ValueListenableBuilder<bool>(
+        valueListenable: uuClientLocked,
+        builder: (context, locked, child) => Stack(
+          children: [
+            if (child != null) Positioned.fill(child: child),
+            if (locked) const Positioned.fill(child: UUClientLockScreen()),
+          ],
+        ),
+        child: home,
+      ),
+    );
   }
 
   Widget _buildBlock({required Widget child}) {
