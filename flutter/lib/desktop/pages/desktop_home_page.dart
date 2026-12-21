@@ -1246,7 +1246,23 @@ class _UULeftPaneHeader extends StatelessWidget {
             windowManager.maximize();
           }
         },
-        child: const SizedBox(height: UU.titleBarHeight, width: double.infinity),
+        // 2026-12-22：FlowHub 品牌落位。左栏顶部原来就是「后期 logo + 应用名」留白区：
+        // macOS 让开系统红黄绿（左 76），其余平台贴左 14；小号横版锁标高 16。
+        child: SizedBox(
+          height: UU.titleBarHeight,
+          width: double.infinity,
+          child: Padding(
+            padding: EdgeInsets.only(left: isMacOS ? 76 : 14),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Image.asset(
+                'assets/uu_flowhub_lockup.png',
+                height: 16,
+                fit: BoxFit.contain,
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

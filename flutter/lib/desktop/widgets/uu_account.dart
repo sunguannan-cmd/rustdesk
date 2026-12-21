@@ -226,25 +226,18 @@ class _UUAccountDialogState extends State<UUAccountDialog> {
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        // UU 的 logo 是一枚蓝色纸飞机；这里用同尺寸的圆角方块占位，
-        // 换品牌信息时只改这一处。
-        Container(
-          width: 34,
-          height: 34,
-          decoration: BoxDecoration(
-            color: const Color(0xFF2E6BF6),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: const Icon(Icons.near_me, size: 20, color: Colors.white),
-        ),
+        // 2026-12-22：FlowHub 品牌落位。原 UU 位置的占位（蓝方块+纸飞机+「远程协助」）
+        // 换成彩色流形标 + FlowHub 字标；尺寸、间距与原来一致，不动布局。
+        Image.asset('assets/uu_flowhub_mark.png',
+            height: 34, width: 34, fit: BoxFit.contain),
         const SizedBox(width: 10),
         const Text(
-          '远程协助',
+          'FlowHub',
           style: TextStyle(
-              fontSize: 26,
+              fontSize: 25,
               fontWeight: FontWeight.w700,
-              letterSpacing: 1,
-              color: Color(0xFF111111)),
+              letterSpacing: 0.2,
+              color: Color(0xFF17213A)),
         ),
       ],
     );
