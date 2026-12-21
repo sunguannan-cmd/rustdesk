@@ -1,26 +1,13 @@
 import 'package:flutter/material.dart';
 
-import 'package:flutter_hbb/models/platform_model.dart';
-
+import 'uu_about_dialog.dart';
 import 'uu_client_lock.dart';
 import 'uu_permission_guide.dart';
 import 'uu_virtual_session.dart';
 import 'uu_settings_dialog.dart';
 
 /// 2026-12-21：右上 ☰ 菜单改为锚定浮层（右对齐胶囊、top: 48），与头像浮层一致。原先用 PopupMenuButton + offset(-120, 46)，菜单被整体左移、偏离按钮。
-Future<void> _showAbout(BuildContext context) async {
-  var version = '';
-  try {
-    version = await bind.mainGetVersion();
-  } catch (_) {}
-  if (!context.mounted) return;
-  showAboutDialog(
-    context: context,
-    applicationName: bind.mainGetAppNameSync(),
-    applicationVersion: version,
-  );
-}
-
+/// 2026-12-22：关于入口改为 FlowHub 品牌页（UU 同款：锁标+真实版本+蓝色条目），不再用 Flutter 原生 showAboutDialog。
 void showUUMoreMenu(BuildContext context) {
   void handle(String v) {
     switch (v) {
@@ -39,7 +26,7 @@ void showUUMoreMenu(BuildContext context) {
         uuShowPermissionGuide(context);
         break;
       case 'about':
-        _showAbout(context);
+        uuShowAboutDialog(context);
         break;
       case 'preview':
         // 2026-12-21：虚拟连接（未连接时预览会话内全部菜单）。
