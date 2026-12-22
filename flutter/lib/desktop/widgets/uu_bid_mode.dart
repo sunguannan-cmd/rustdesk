@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:desktop_multi_window/desktop_multi_window.dart';
 import 'package:flutter/material.dart';
@@ -15,18 +16,21 @@ import 'package:window_size/window_size.dart' as window_size;
 final List<int> _bidWindowIds = [];
 bool _bidStarting = false;
 
-/// 2026-12-22 招标模式（4 路田字格）。
+/// 2026-12-22 招标模式（固定 2×2 田字格，最多 4 台）。
 ///
 /// 方案：
-/// - 4 个独立原生窗口摆成 2×2（现有架构一个窗口一个 FFI，单窗口塞 4 路风险高）。
-/// - 4 台投标机写死同一固定密码（见 uu_bid_config.dart），主控端连接时自动带上 → 免密。
-/// - 打开即 4 路 rotate 模式：后台窗口自动低画质只读，点某格 focus 时恢复画质与输入。
-/// - 设备 ID / 备注 / 槽位只由服务端后台维护，主控端只缓存；界面不出现 ID 输入。
-/// - 退出：关闭任意一格 → 其余 3 格一起退出，主窗口轻提示；再点一次四方格也退出。
+/// - 4 个槽位各一个独立原生窗口摆成 2×2（现有架构一个窗口一个 FFI）。
+/// - 4 台是上限，实际注册几台就接入几路；未上线的槽位同样开窗，显示
+///   黑屏 + 大字备注名 +「未连接」，保证田字格位置固定。
+/// - 每屏标题、标签与黑屏大字直接用备注名（未填备注才回退「投标机 N」），
+///   永不出现设备 ID；业务信息不由机器生成。
+/// - 投标机写死同一固定密码（见 uu_bid_config.dart），主控端连接时自动带上 → 免密。
+/// - 打开即 rotate 模式：后台窗口自动低画质只读，点某格 focus 时恢复画质与输入。
+/// - 退出：关闭任意一格 → 其余几格一起退出，主窗口轻提示；再点一次四方格也退出。
 ///
 /// 不依赖服务端新接口、不改 Rust。
 
-/// 入口：点右上四方格直接进入 4 路田字格。
+/// 入口：点右上四方格直接进入 2×2 田字格。
 /// 全程不弹面板、不出现设备 ID；名单未就绪时只在底部给轻提示并重试。
 Future<void> showUUBidMode(BuildContext context) async {
   if (_bidStarting) return;
@@ -56,76 +60,124 @@ Future<void> showUUBidMode(BuildContext context) async {
       for (final m in res.machines) {
         final idx = m.slot - 1;
         if (idx < 0 || idx >= 4) continue;
-        tmp[idx] = BidMachine(id: m.id, alias: m.alias);
+        tmp[idx] = BidMachine(id: m.id, alias: m.alias, slot: m.slot);
         if (m.password.isNotEmpty) passwords[idx] = m.password;
       }
       machines = [
-        for (final m in tmp) m ?? const BidMachine(id: '', alias: '')
+        for (var i = 0; i < 4; i++)
+          tmp[i] ?? BidMachine(id: '', alias: '', slot: i + 1)
       ];
-      await bidSaveMachines(machines);
-    } else if (local.isNotEmpty) {
+    } else if (local.any((m) => m.id.trim().isNotEmpty)) {
+      // 缓存兜底也按槽位还原，兼容旧缓存（无 slot）时按顺序补齐。
+      final tmp = List<BidMachine?>.filled(4, null);
+      var legacy = 0;
+      for (final m in local) {
+        final idx = m.slot - 1;
+        if (idx >= 0 && idx < 4) {
+          tmp[idx] = m;
+        } else {
+          while (legacy < 4 && tmp[legacy] != null) {
+            legacy++;
+          }
+          if (legacy < 4) tmp[legacy++] = m;
+        }
+      }
       machines = [
         for (var i = 0; i < 4; i++)
-          i < local.length ? local[i] : const BidMachine(id: '', alias: '')
+          tmp[i] ?? BidMachine(id: '', alias: '', slot: i + 1)
       ];
     } else {
       showToast('招标名单暂不可用，请稍后重试');
       return;
     }
-    final opened = await _openWindows(machines, passwords);
+    // 未上线槽位沿用本地缓存的备注名，保证黑屏占位也能认出是哪台投标机。
+    for (final cached in local) {
+      final idx = cached.slot - 1;
+      if (idx < 0 || idx >= 4) continue;
+      if (machines[idx].id.isEmpty && cached.alias.isNotEmpty) {
+        machines[idx] =
+            BidMachine(id: '', alias: cached.alias, slot: cached.slot);
+      }
+    }
+    await bidSaveMachines(machines);
+    var connected = 0;
+    final opened = await _openWindows(
+      machines,
+      passwords,
+      onConnected: (n) => connected = n,
+    );
     if (opened == 0) {
       showToast('招标名单暂不可用，请稍后重试');
     } else {
-      showToast('已进入 $opened 路监看 · 关闭任意一格退出全部');
+      showToast('已进入 2×2 田字格（$connected 路在线）· 关闭任意一格退出全部');
     }
   } finally {
     _bidStarting = false;
   }
 }
 
-/// 打开 4 个窗口并摆成田字格，返回实际打开的窗口数。
+/// 打开 4 个窗口按槽位摆成固定 2×2 田字格；未上线槽位显示黑屏占位。
+/// 返回实际打开的窗口数（含占位格），同时把在线路数写入 connectedCount。
 Future<int> _openWindows(
-    List<BidMachine> machines, Map<int, String> passwords) async {
-  // 重复进入：先关掉上一轮招标窗口，避免 8 路同时在线抢带宽。
+  List<BidMachine> machines,
+  Map<int, String> passwords, {
+  void Function(int)? onConnected,
+}) async {
+  // 重复进入：先关掉上一轮招标窗口，避免多路同时在线抢带宽。
   if (_bidWindowIds.isNotEmpty) await _stopAll(silent: true);
   var slot = 0;
+  var connected = 0;
   try {
     final rect = await _primaryWorkArea();
     final w = rect.width / 2;
     final h = rect.height / 2;
     for (var i = 0; i < 4; i++) {
-      final id = machines[i].id.trim().replaceAll(' ', '');
-      if (id.isEmpty) continue;
-      final alias = machines[i].alias.trim();
-      // 标题只显示序号与备注；备注为空就只显示「投标机 N」，永不写设备 ID。
-      final windowTitle =
-          alias.isEmpty ? '投标机 ${i + 1}' : '投标机 ${i + 1} · $alias';
-      // 服务端下发的密码优先，没有则用本地固定密码兜底。
-      final password = passwords[i] ?? kBidFixedPassword;
-      final result = await rustDeskWinManager.newRemoteDesktop(
-        id,
-        password: password,
-        extraParams: {
-          // rotate = 前台那路保画质+可输入，其余失焦自动降载只读。
-          'multi_mode': kMultiSessionModeRotate,
-          // 关键切屏保障：相对鼠标会把光标锁在单窗口，无法点另一路切入。
-          'multi_force_absolute_mouse': true,
-          // 窗口标题带序号+备注，田字格里一眼认出是哪台投标机。
-          'window_title': windowTitle,
-          // 标记为招标窗口：关闭任意一格时通知主窗口统一退出。
+      final machine = machines[i];
+      final displaySlot = machine.slot > 0 ? machine.slot : i + 1;
+      final alias = machine.alias.trim();
+      // 装机填了备注就直接用备注名作窗口名（投标机后期即以备注名为准）；
+      // 从未填过备注才回退「投标机 N」。永不出现设备 ID。
+      final windowTitle = alias.isEmpty ? '投标机 $displaySlot' : alias;
+      final id = machine.id.trim().replaceAll(' ', '');
+      final int windowId;
+      if (id.isEmpty) {
+        // 未上线：开一个纯占位窗口，黑屏 + 大字备注名 +「未连接」。
+        final wc = await DesktopMultiWindow.createWindow(jsonEncode({
+          'type': WindowType.RemoteDesktop.index,
           'bid_window': true,
-        },
-      );
+          'bid_placeholder': true,
+          'bid_slot': displaySlot,
+          'window_title': windowTitle,
+        }));
+        windowId = wc.windowId;
+      } else {
+        // 服务端下发的密码优先，没有则用本地固定密码兜底。
+        final password = passwords[i] ?? kBidFixedPassword;
+        final result = await rustDeskWinManager.newRemoteDesktop(
+          id,
+          password: password,
+          extraParams: {
+            // rotate = 前台那路保画质+可输入，其余失焦自动降载只读。
+            'multi_mode': kMultiSessionModeRotate,
+            // 关键切屏保障：相对鼠标会把光标锁在单窗口，无法点另一路切入。
+            'multi_force_absolute_mouse': true,
+            'window_title': windowTitle,
+            'bid_window': true,
+          },
+        );
+        windowId = result.windowId;
+        connected++;
+      }
       // 记下本轮窗口 ID，退出只关这些，不误伤用户手开的文件传输等窗口。
-      _bidWindowIds.add(result.windowId);
-      // sub window id 用返回值的 windowId；摆到田字格对应象限。
-      unawaited(_placeWindow(result.windowId, rect.left + (slot % 2) * w,
-          rect.top + (slot ~/ 2) * h, w, h));
+      _bidWindowIds.add(windowId);
+      unawaited(_placeWindow(windowId, rect.left + (i % 2) * w,
+          rect.top + (i ~/ 2) * h, w, h));
       slot++;
     }
   } catch (e) {
     debugPrint('bid start failed: $e');
   }
+  onConnected?.call(connected);
   return slot;
 }
 
@@ -218,7 +270,7 @@ class _BidMachineLockedDialog extends StatelessWidget {
             ),
           ],
           const SizedBox(height: 6),
-          const Text('以上信息装机时设置一次，之后不可在客户端修改。',
+          const Text('槽位由服务端自动分配，机器名装机时填一次，之后不可在客户端修改。',
               style: TextStyle(fontSize: 12, color: Color(0xFF8A8A8A))),
         ],
       ),
@@ -241,7 +293,6 @@ class _BidMachineDialog extends StatefulWidget {
 
 class _BidMachineDialogState extends State<_BidMachineDialog> {
   final _aliasCtrl = TextEditingController();
-  int _slot = 1;
   bool _busy = false;
 
   @override
@@ -253,17 +304,19 @@ class _BidMachineDialogState extends State<_BidMachineDialog> {
   Future<void> _confirm() async {
     setState(() => _busy = true);
     await bidSetMachineMode(true);
-    final alias =
-        _aliasCtrl.text.trim().isEmpty ? '投标机 $_slot' : _aliasCtrl.text.trim();
-    await bidSaveMachineIdentity(slot: _slot, alias: alias);
-    // 向服务端自注册（ID/机器名/固定密码/slot），失败不阻断本地设置。
-    final err = await bidRegisterSelf(slot: _slot, alias: alias);
+    final alias = _aliasCtrl.text.trim();
+    // 自动登录预置投标机账号 → 上报本机 ID/备注/固定密码；槽位由服务端自动分配。
+    // 若注册失败，本地投标机模式仍生效，并提示原因。
+    final res = await bidRegisterSelf(alias: alias);
+    if (res.error.isEmpty) {
+      await bidSaveMachineIdentity(slot: res.slot, alias: alias);
+    }
     if (mounted) setState(() => _busy = false);
-    if (err.isEmpty) {
+    if (res.error.isEmpty) {
       if (mounted) Navigator.pop(context);
-      showToast('已设为投标机并注册到服务端（槽位 $_slot）');
+      showToast('已设为投标机并注册到服务端（槽位 ${res.slot}）');
     } else {
-      showToast('本机已设为投标机，但注册失败：$err');
+      showToast('本机已设为投标机，但注册失败：${res.error}');
     }
   }
 
@@ -275,27 +328,14 @@ class _BidMachineDialogState extends State<_BidMachineDialog> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('设为本机后：使用统一固定密码、仅允许指定主控连接，并自动注册到服务端。主控白名单已随安装包预置，无需填写。',
+          const Text('设为本机后：使用统一固定密码、仅允许指定主控连接，并自动登录、自动向服务端上报。主控白名单与投标机账号均已随安装包预置，无需填写。',
               style: TextStyle(fontSize: 13)),
           const SizedBox(height: 12),
-          Row(children: [
-            const Text('槽位', style: TextStyle(fontSize: 13)),
-            const SizedBox(width: 10),
-            DropdownButton<int>(
-              value: _slot,
-              items: [1, 2, 3, 4]
-                  .map((n) => DropdownMenuItem(value: n, child: Text('$n')))
-                  .toList(),
-              onChanged: _busy
-                  ? null
-                  : (v) => setState(() => _slot = v ?? 1),
-            ),
-          ]),
           TextField(
             controller: _aliasCtrl,
             decoration: const InputDecoration(
               labelText: '机器名（备注）',
-              hintText: '如：一号投标机',
+              hintText: '标明这是哪台投标机，如：一号投标机',
               border: OutlineInputBorder(),
             ),
           ),

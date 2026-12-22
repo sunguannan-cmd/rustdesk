@@ -52,6 +52,8 @@ class _ConnectionTabPageState extends State<ConnectionTabPage> {
   int? _display;
   // 招标模式窗口：最后一格被关闭时通知主窗口统一退出全部招标窗口。
   bool _bidWindow = false;
+  // 招标模式未上线槽位：黑屏 + 大字备注名 +「未连接」占位格。
+  bool _bidPlaceholder = false;
 
   var connectionMap = RxList<Widget>.empty(growable: true);
 
@@ -61,6 +63,7 @@ class _ConnectionTabPageState extends State<ConnectionTabPage> {
     final bidWindowTitle = params['window_title'] as String?;
     final bidForceAbsoluteMouse = params['multi_force_absolute_mouse'] == true;
     _bidWindow = params['bid_window'] == true;
+    _bidPlaceholder = params['bid_placeholder'] == true;
     peerId = params['id'];
     final sessionId = params['session_id'];
     final tabWindowId = params['tab_window_id'];
@@ -70,7 +73,20 @@ class _ConnectionTabPageState extends State<ConnectionTabPage> {
     _isScreenRectSet = screenRect != null;
     _display = display as int?;
     tryMoveToScreenAndSetFullscreen(screenRect);
-    if (peerId != null) {
+    if (_bidPlaceholder) {
+      final title = bidWindowTitle ?? '投标机';
+      tabController.add(TabInfo(
+        key: 'bid_placeholder_${params['bid_slot'] ?? 0}',
+        label: title,
+        selectedIcon: selectedIcon,
+        unselectedIcon: unselectedIcon,
+        page: _BidUnconnectedPlaceholder(title: title),
+      ));
+      if (bidWindowTitle != null) {
+        WindowController.fromWindowId(params['windowId'])
+            .setTitle(bidWindowTitle);
+      }
+    } else if (peerId != null) {
       ConnectionTypeState.init(peerId!);
       tabController.onSelected = (id) {
         final remotePage = tabController.widget(id);
@@ -84,7 +100,8 @@ class _ConnectionTabPageState extends State<ConnectionTabPage> {
       };
       tabController.add(TabInfo(
         key: peerId!,
-        label: peerId!,
+        // 招标模式：标签写明备注名，绝不显示设备 ID。
+        label: bidWindowTitle ?? peerId!,
         selectedIcon: selectedIcon,
         unselectedIcon: unselectedIcon,
         onTabCloseButton: () async {
@@ -646,5 +663,40 @@ class _RelativeMouseModeHint extends StatelessWidget {
         ),
       );
     });
+  }
+}
+
+/// 招标模式未上线槽位：黑屏 + 大字备注名 +「未连接」。
+class _BidUnconnectedPlaceholder extends StatelessWidget {
+  final String title;
+
+  const _BidUnconnectedPlaceholder({required this.title});
+
+  @override
+  Widget build(BuildContext context) {
+    return ColoredBox(
+      color: Colors.black,
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 36,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            const SizedBox(height: 16),
+            const Text(
+              '未连接',
+              style: TextStyle(color: Color(0xFFB0B0B0), fontSize: 22),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }

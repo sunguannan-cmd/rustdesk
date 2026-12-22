@@ -7,8 +7,8 @@ import 'package:flutter_hbb/models/platform_model.dart';
 /// 2026-12-22 招标模式：投标机身份配置。
 ///
 /// 设计（用户 2026-12-22 拍板）：
-/// - 投标机 = 构建时预置的固定密码 + ID 白名单，本质仍是普通 RustDesk 设备，
-///   不需要额外账号、不需要服务端白名单、不需要改 Rust。
+/// - 投标机 = 构建时预置的固定密码 + ID 白名单 + 预置投标机专用账号，本质仍是普通 RustDesk 设备，
+///   不需要人工登录、不需要服务端白名单、不需要改 Rust。
 /// - 4 台投标机写死同一固定密码（机器用，非人工输入）；主控端同一份代码自动带出。
 /// - 投标机用 ID 白名单只放行主控 ID —— 这就是「指定主控能连」的落点，
 ///   用的是 RustDesk 现成的 kOptionIdWhitelist 能力。
@@ -20,6 +20,11 @@ import 'package:flutter_hbb/models/platform_model.dart';
 /// 4 台投标机与主控端用同一份客户端代码，因此天然一致。
 /// 若后续改为服务端下发，只需把这里换成读取服务端配置，其余逻辑不用动。
 const String kBidFixedPassword = 'kXsxokyYa5gOAOpKnmDS515w0nTKn3GV';
+
+/// 投标机专用账号（安装包预置，服务端 apimain 已建号）。
+/// 设为投标机时自动登录换取 access_token 并向服务端自注册，操作员不接触账号密码。
+const String kBidMachineAccount = 'bid_machine';
+const String kBidMachinePassword = 'q0sbN9CKd4PX3yBukC';
 
 /// 本地配置 key：主控端保存的 4 台投标机 ID / 别名。
 /// 值是 JSON 字符串：[{"id":"...","alias":"..."}, ...] 最多 4 条。
@@ -47,18 +52,24 @@ const String kBidPresetControllerId = '1104348092';
 class BidMachine {
   final String id;
   final String alias;
+  final int slot;
 
-  const BidMachine({required this.id, required this.alias});
+  const BidMachine({
+    required this.id,
+    required this.alias,
+    this.slot = 0,
+  });
 
-  Map<String, dynamic> toJson() => {'id': id, 'alias': alias};
+  Map<String, dynamic> toJson() => {'id': id, 'alias': alias, 'slot': slot};
 
   static BidMachine fromJson(Map<String, dynamic> json) => BidMachine(
         id: (json['id'] ?? '').toString(),
         alias: (json['alias'] ?? '').toString(),
+        slot: int.tryParse('${json['slot'] ?? 0}') ?? 0,
       );
 }
 
-/// 读取主控端保存的投标机列表（最多 4 台）。
+/// 读取主控端保存的 4 个槽位（含空槽位，用于离线时仍保留备注名）。
 List<BidMachine> bidLoadMachines() {
   try {
     final raw = bind.mainGetLocalOption(key: kBidMachinesKey);
@@ -68,7 +79,6 @@ List<BidMachine> bidLoadMachines() {
     return decoded
         .whereType<Map<String, dynamic>>()
         .map(BidMachine.fromJson)
-        .where((m) => m.id.trim().isNotEmpty)
         .take(4)
         .toList(growable: false);
   } catch (e) {

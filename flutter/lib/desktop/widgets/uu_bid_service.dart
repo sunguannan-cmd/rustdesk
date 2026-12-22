@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
+import 'package:flutter_hbb/common.dart';
+import 'package:flutter_hbb/common/hbbs/hbbs.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'uu_bid_config.dart';
 
@@ -13,6 +15,8 @@ import 'uu_bid_config.dart';
 ///   - POST https://<host>:9443/bid/register  投标机自注册（带 token）
 /// token 用 apimain 签发的 access_token；服务端只读 apimain 的 sqlite 校验。
 /// 拉名单要求账号在服务端主控白名单（本机默认 admin），否则 403。
+/// 投标机无需人工登录：用预置投标机账号自动登录取 token；slot 省略/0 时
+/// 服务端自动分配 1-4 中最小空槽位，同 ID 重复上报复用原槽位。
 
 /// 招标服务地址。与 uistyle_server.dart 的 kUUIdServer 同一台机器。
 /// 走 nginx 9443 的 /bid/ 反代（云安全组只放行了 21114/8080/9443/9444，
@@ -117,13 +121,42 @@ class BidFetchResult {
   const BidFetchResult({required this.machines, required this.error});
 }
 
-/// 投标机自注册：把本机 ID / 机器名 / 固定密码 / slot 上报服务端。
-/// 在投标机端「设为投标机」时调用；需要已登录（任意账号）。
-Future<String> bidRegisterSelf({
+/// 投标机自动登录预置专用账号；操作员全程不接触账号与密码。
+Future<String> bidEnsureMachineLogin() async {
+  try {
+    final resp = await gFFI.userModel.login(LoginRequest(
+      username: kBidMachineAccount,
+      password: kBidMachinePassword,
+      id: await bind.mainGetMyId(),
+      uuid: await bind.mainGetUuid(),
+      autoLogin: true,
+      type: HttpType.kAuthReqTypeAccount,
+    ));
+    if (resp.type != HttpType.kAuthResTypeToken || resp.access_token == null) {
+      return '投标机账号未返回登录凭据';
+    }
+    await bind.mainSetLocalOption(
+        key: 'access_token', value: resp.access_token!);
+    await bind.mainSetLocalOption(
+        key: 'user_info', value: jsonEncode(resp.user ?? {}));
+    gFFI.userModel.refreshCurrentUser();
+    return '';
+  } catch (e) {
+    debugPrint('bidEnsureMachineLogin failed: $e');
+    return '投标机账号自动登录失败：$e';
+  }
+}
+
+class BidRegisterResult {
+  final int slot;
+  final String error;
+  const BidRegisterResult({this.slot = 0, required this.error});
+}
+
+Future<BidRegisterResult> _postRegister({
   required int slot,
   required String alias,
 }) async {
-  if (_token().isEmpty) return '请先登录账号后再设为投标机';
   try {
     final myId = await bind.mainGetMyId();
     final res = await _request('POST', '/register', body: {
@@ -132,11 +165,36 @@ Future<String> bidRegisterSelf({
       'alias': alias,
       'password': kBidFixedPassword,
     });
-    if (res.key == 200) return '';
-    if (res.key == 401) return '登录已过期，请重新登录';
-    return '注册失败：HTTP ${res.key} ${res.value}';
+    if (res.key == 200) {
+      final data = jsonDecode(res.value) as Map<String, dynamic>;
+      final assigned = (data['slot'] is int)
+          ? data['slot'] as int
+          : int.tryParse('${data['slot']}') ?? 0;
+      return BidRegisterResult(slot: assigned, error: '');
+    }
+    if (res.key == 401) {
+      return const BidRegisterResult(error: '__TOKEN_EXPIRED__');
+    }
+    return BidRegisterResult(error: '注册失败：HTTP ${res.key} ${res.value}');
   } catch (e) {
     debugPrint('bidRegisterSelf failed: $e');
-    return '注册失败：$e';
+    return BidRegisterResult(error: '注册失败：$e');
   }
+}
+
+/// 投标机自注册：自动登录预置账号 → 上报本机 ID / 机器名 / 固定密码。
+/// slot 传 0 由服务端自动分配最小空槽位；token 过期时自动重登一次。
+Future<BidRegisterResult> bidRegisterSelf({
+  int slot = 0,
+  required String alias,
+}) async {
+  final loginErr = await bidEnsureMachineLogin();
+  if (loginErr.isNotEmpty) return BidRegisterResult(error: loginErr);
+  var res = await _postRegister(slot: slot, alias: alias);
+  if (res.error == '__TOKEN_EXPIRED__') {
+    final again = await bidEnsureMachineLogin();
+    if (again.isNotEmpty) return BidRegisterResult(error: again);
+    res = await _postRegister(slot: slot, alias: alias);
+  }
+  return res;
 }
