@@ -71,11 +71,12 @@ class _UURemoteTopBarState extends State<UURemoteTopBar> {
   @override
   void initState() {
     super.initState();
-    // uistyle: UU「全屏状态隐藏悬浮球」—— 开关开启时，进入全屏自动收起顶栏，
-    // 退出全屏再展开。收起后仍有悬浮把手可点开，不会失联。
+    // uistyle: UU「全屏状态隐藏悬浮球」—— 默认开启：进入全屏自动收起顶栏，
+    // 右上角留一枚圆形浮动球（见 UUFloatingBall）；退出全屏恢复顶栏。
+    // 开关关闭时全屏也能一直显示顶栏，不出现球。
     _fullscreenWorker = ever(stateGlobal.fullscreen, (bool fullscreen) {
       if (!mounted) return;
-      if (bind.mainGetLocalOption(key: kOptionHideToolbarInFullscreen) != 'Y') {
+      if (bind.mainGetLocalOption(key: kOptionHideToolbarInFullscreen) == 'N') {
         return;
       }
       if (fullscreen) {
@@ -249,6 +250,186 @@ class _UURemoteTopBarState extends State<UURemoteTopBar> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// 2026-12-23：网易 UU 全屏右上圆形浮动球。
+/// 约束：仅「目标屏占满自身窗口（全屏）的单路远控」出现，每窗口唯一一枚；
+/// 招标 4 格田字格不创建本组件（见 RemoteToolbar 的 bidWindow）。
+/// 点按展开控制中心，可沿顶端水平拖动，也可从菜单一键恢复顶栏。
+class UUFloatingBall extends StatefulWidget {
+  final String id;
+  final FFI ffi;
+  final ToolbarState state;
+  final ValueChanged<bool> setFullscreen;
+  final VoidCallback onClose;
+  final VoidCallback onExpandToolbar;
+
+  const UUFloatingBall({
+    Key? key,
+    required this.id,
+    required this.ffi,
+    required this.state,
+    required this.setFullscreen,
+    required this.onClose,
+    required this.onExpandToolbar,
+  }) : super(key: key);
+
+  @override
+  State<UUFloatingBall> createState() => _UUFloatingBallState();
+}
+
+class _UUFloatingBallState extends State<UUFloatingBall> {
+  static const double _kSize = 44;
+  static const double _kTop = 22;
+  static const double _kRight = 20;
+  final _ballKey = GlobalKey();
+  OverlayEntry? _overlay;
+  double _right = _kRight;
+  bool _hover = false;
+
+  @override
+  void dispose() {
+    _overlay?.remove();
+    _overlay = null;
+    super.dispose();
+  }
+
+  void _closePanel() {
+    _overlay?.remove();
+    _overlay = null;
+  }
+
+  void _togglePanel() {
+    if (_overlay != null) {
+      _closePanel();
+      return;
+    }
+    final ctx = _ballKey.currentContext;
+    if (ctx == null) return;
+    final ro = ctx.findRenderObject();
+    if (ro is! RenderBox) return;
+    final rect = ro.localToGlobal(Offset.zero) & ro.size;
+    final overlay = Overlay.of(context);
+    final entry = OverlayEntry(builder: (oc) {
+      final media = MediaQuery.of(oc).size;
+      final top = rect.bottom + 8;
+      final maxHeight =
+          (media.height - top - 16).clamp(160.0, 720.0).toDouble();
+      final right = (media.width - rect.right).clamp(12.0, media.width - 316);
+      return Stack(
+        children: [
+          Positioned.fill(
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onTap: _closePanel,
+              onSecondaryTap: _closePanel,
+              child: const SizedBox.expand(),
+            ),
+          ),
+          Positioned(
+            top: top,
+            right: right,
+            child: _PanelCard(
+              width: 300,
+              maxHeight: maxHeight + 46,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _UUControlCenterPanel(
+                    id: widget.id,
+                    ffi: widget.ffi,
+                    state: widget.state,
+                    setFullscreen: widget.setFullscreen,
+                    onClose: widget.onClose,
+                    closePanel: _closePanel,
+                    maxHeight: maxHeight,
+                  ),
+                  const _UUDivider(),
+                  InkWell(
+                    onTap: () {
+                      _closePanel();
+                      widget.onExpandToolbar();
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 12),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.expand_more,
+                              size: 16, color: _uuInk2),
+                          const SizedBox(width: 8),
+                          Text('展开顶栏',
+                              style: TextStyle(
+                                  fontSize: 13, color: _uuInk)),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      );
+    });
+    overlay.insert(entry);
+    _overlay = entry;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Positioned(
+          top: _kTop,
+          right: _right,
+          child: KeyedSubtree(
+            key: _ballKey,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: _togglePanel,
+              onPanUpdate: (d) {
+                final media = MediaQuery.of(context).size;
+                setState(() => _right = (_right - d.delta.dx)
+                    .clamp(12.0, media.width - _kSize - 12.0));
+              },
+              child: MouseRegion(
+                cursor: SystemMouseCursors.click,
+                onEnter: (_) => setState(() => _hover = true),
+                onExit: (_) => setState(() => _hover = false),
+                child: Container(
+                  width: _kSize,
+                  height: _kSize,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: _hover
+                        ? const Color(0xE63D7DF6)
+                        : const Color(0xD91C2430),
+                    border: Border.all(
+                        color: Colors.white.withOpacity(0.28), width: 1),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Color(0x4D0F192D),
+                        blurRadius: 16,
+                        offset: Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: _UUControlCenterIcon(
+                    color: _overlay != null
+                        ? Colors.white
+                        : Colors.white.withOpacity(0.92),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -1287,7 +1468,7 @@ class _UUMorePanel extends StatefulWidget {
 class _UUMorePanelState extends State<_UUMorePanel> {
   bool _autoFit = true;
   bool _showNet = false;
-  bool _hideOnFullscreen = false;
+  bool _hideOnFullscreen = true;
 
   @override
   void initState() {
@@ -1297,7 +1478,7 @@ class _UUMorePanelState extends State<_UUMorePanel> {
     _showNet = bind.sessionGetToggleOptionSync(
         sessionId: widget.ffi.sessionId, arg: 'show-quality-monitor');
     _hideOnFullscreen =
-        bind.mainGetLocalOption(key: kOptionHideToolbarInFullscreen) == 'Y';
+        bind.mainGetLocalOption(key: kOptionHideToolbarInFullscreen) != 'N';
   }
 
   Future<void> _setShowNet(bool v) async {

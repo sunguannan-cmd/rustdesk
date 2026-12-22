@@ -1165,6 +1165,10 @@ jobs:
         working-directory: flutter
         run: flutter pub get --enforce-lockfile
 
+      # uistyle 2026-12-23: macOS 子窗口黑底 / 无动画摆位 / 初始 frame，消除连接闪一下
+      - name: Patch macOS desktop_multi_window plugin
+        run: bash .github/patches/patch_macos_multi_window.sh
+
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@e97e2d8cc328f1b50210efc529dca0028893a2d9 # v1
         with:

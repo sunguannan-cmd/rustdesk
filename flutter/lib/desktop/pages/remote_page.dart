@@ -51,6 +51,7 @@ class RemotePage extends StatefulWidget {
     this.isSharedPassword,
     this.multiMode,
     this.forceAbsoluteMouse = false,
+    this.bidWindow = false,
   }) : super(key: key) {
     initSharedStates(id);
   }
@@ -73,6 +74,8 @@ class RemotePage extends StatefulWidget {
   /// 招标模式 4 路田字格：强制绝对鼠标，保证光标可自由跨窗口点击切换。
   /// 相对鼠标会把光标锁在单个窗口内，导致无法点击另一路切入操作。
   final bool forceAbsoluteMouse;
+  /// 招标模式 4 格田字格窗口：禁用全屏圆形浮动球，避免每格各挂一枚。
+  final bool bidWindow;
   final SimpleWrapper<State<RemotePage>?> _lastState = SimpleWrapper(null);
   final DesktopTabController? tabController;
 
@@ -839,6 +842,7 @@ class _RemotePageState extends State<RemotePage>
           id: widget.id,
           ffi: _ffi,
           state: widget.toolbarState,
+          bidWindow: widget.bidWindow,
           onEnterOrLeaveImageSetter: (id, func) {
             _instanceIdOnEnterOrLeaveImage4Toolbar = id;
             _onEnterOrLeaveImage4Toolbar = func;
@@ -923,7 +927,8 @@ class _RemotePageState extends State<RemotePage>
     }
 
     return Scaffold(
-      backgroundColor: Theme.of(context).colorScheme.background,
+      // uistyle: 与画布同色，避免首帧前露出主题白底闪一下。
+      backgroundColor: kColorCanvas,
       body: Obx(() {
         final imageReady = _ffi.ffiModel.pi.isSet.isTrue &&
             _ffi.ffiModel.waitForFirstImage.isFalse;
@@ -932,9 +937,8 @@ class _RemotePageState extends State<RemotePage>
           // we should not dismiss the dialog immediately.
           if (DateTime.now().difference(togglePrivacyModeTime) >
               const Duration(milliseconds: 3000)) {
-            // `dismissAll()` is to ensure that the state is clean.
-            // It's ok to call dismissAll() here.
-            _ffi.dialogManager.dismissAll();
+            // uistyle: 只撤掉等待过渡，避免首帧时整窗弹层重建造成闪烁。
+            clearWaitingForImage(_ffi.dialogManager, _ffi.sessionId);
             // Recreate the block state to refresh the state.
             _blockableOverlayState = BlockableOverlayState();
             _blockableOverlayState.applyFfi(_ffi);

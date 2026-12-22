@@ -139,6 +139,16 @@ Future<int> _openWindows(
       // 从未填过备注才回退「投标机 N」。永不出现设备 ID。
       final windowTitle = alias.isEmpty ? '投标机 $displaySlot' : alias;
       final id = machine.id.trim().replaceAll(' ', '');
+      // uistyle: 主窗口先算好每格最终矩形，原生窗口直接按此尺寸创建，
+      // 不再 480x270 白底 -> 动画放大到象限，四格同时落位无闪跳。
+      final cellLeft = rect.left + (i % 2) * w;
+      final cellTop = rect.top + (i ~/ 2) * h;
+      final initFrame = {
+        'l': cellLeft,
+        't': cellTop,
+        'w': w,
+        'h': h,
+      };
       final int windowId;
       if (id.isEmpty) {
         // 未上线：开一个纯占位窗口，黑屏 + 大字备注名 +「未连接」。
@@ -148,6 +158,8 @@ Future<int> _openWindows(
           'bid_placeholder': true,
           'bid_slot': displaySlot,
           'window_title': windowTitle,
+          '_init_frame': initFrame,
+          '_skip_restore_window_position': true,
         }));
         windowId = wc.windowId;
       } else {
@@ -163,6 +175,7 @@ Future<int> _openWindows(
             'multi_force_absolute_mouse': true,
             'window_title': windowTitle,
             'bid_window': true,
+            '_init_frame': initFrame,
           },
         );
         windowId = result.windowId;
@@ -170,8 +183,8 @@ Future<int> _openWindows(
       }
       // 记下本轮窗口 ID，退出只关这些，不误伤用户手开的文件传输等窗口。
       _bidWindowIds.add(windowId);
-      unawaited(_placeWindow(windowId, rect.left + (i % 2) * w,
-          rect.top + (i ~/ 2) * h, w, h));
+      // 兜底校准（非 macOS 或初始 frame 未生效时仍可正确摆位）。
+      unawaited(_placeWindow(windowId, cellLeft, cellTop, w, h));
       slot++;
     }
   } catch (e) {

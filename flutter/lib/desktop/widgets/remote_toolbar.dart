@@ -446,6 +446,8 @@ class RemoteToolbar extends StatefulWidget {
   final Function(int, Function(bool)) onEnterOrLeaveImageSetter;
   final Function(int) onEnterOrLeaveImageCleaner;
   final Function(VoidCallback) setRemoteState;
+  // 招标 4 格田字格窗口：不显示全屏圆形浮动球，避免每格各挂一枚干扰监看。
+  final bool bidWindow;
 
   RemoteToolbar({
     Key? key,
@@ -455,6 +457,7 @@ class RemoteToolbar extends StatefulWidget {
     required this.onEnterOrLeaveImageSetter,
     required this.onEnterOrLeaveImageCleaner,
     required this.setRemoteState,
+    this.bidWindow = false,
   }) : super(key: key);
 
   @override
@@ -505,6 +508,19 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
 
   void _minimize() async =>
       await WindowController.fromWindowId(windowId).minimize();
+
+  Future<void> _closeRemote() async {
+    if (await showConnEndAuditDialogCloseCanceled(ffi: widget.ffi)) {
+      return;
+    }
+    closeConnection(id: widget.id);
+  }
+
+  void _expandToolbar() {
+    if (widget.state.collapse.isTrue) {
+      widget.state.switchCollapse(widget.ffi.sessionId);
+    }
+  }
 
   Future<void> _syncDockingOptions({required bool force}) async {
     final syncSerial = ++_dockingOptionSyncSerial;
@@ -772,6 +788,22 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
   Widget _buildDraggableCollapse(
       BuildContext context, _ToolbarEdge edge, bool isHorizontal) {
     return Obx(() {
+      // 招标 4 格监看窗口不需要悬浮球/收起把手，保持画面干净。
+      if (widget.bidWindow) {
+        return const SizedBox.shrink();
+      }
+      // 2026-12-23：UU 全屏右上圆形浮动球 —— 只在目标屏占满自身窗口
+      // （全屏）且顶栏已收起时出现，每窗口唯一一枚；点按开控制中心。
+      if (collapse.isTrue && stateGlobal.fullscreen.isTrue) {
+        return UUFloatingBall(
+          id: widget.id,
+          ffi: widget.ffi,
+          state: widget.state,
+          setFullscreen: _setFullscreen,
+          onClose: _closeRemote,
+          onExpandToolbar: _expandToolbar,
+        );
+      }
       if (collapse.isFalse && _dragging.isFalse) {
         triggerAutoHide();
       }
@@ -818,12 +850,7 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
           state: widget.state,
           setFullscreen: _setFullscreen,
           minimize: _minimize,
-          onClose: () async {
-            if (await showConnEndAuditDialogCloseCanceled(ffi: widget.ffi)) {
-              return;
-            }
-            closeConnection(id: widget.id);
-          },
+          onClose: _closeRemote,
           onMenuOpenChanged: (open) {
             _uuPanelOpen = open;
           },

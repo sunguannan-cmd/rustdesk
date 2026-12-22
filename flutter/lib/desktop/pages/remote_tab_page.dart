@@ -49,6 +49,10 @@ class _ConnectionTabPageState extends State<ConnectionTabPage> {
 
   String? peerId;
   bool _isScreenRectSet = false;
+  // uistyle: 主窗口已在 createWindow 前算好最终 frame 时，子窗口不再二次摆位。
+  bool _skipRestoreWindowPosition = false;
+  bool _restoreFullscreen = false;
+  bool _restoreMaximized = false;
   int? _display;
   // 招标模式窗口：最后一格被关闭时通知主窗口统一退出全部招标窗口。
   bool _bidWindow = false;
@@ -71,6 +75,9 @@ class _ConnectionTabPageState extends State<ConnectionTabPage> {
     final displays = params['displays'];
     final screenRect = parseParamScreenRect(params);
     _isScreenRectSet = screenRect != null;
+    _skipRestoreWindowPosition = params['_skip_restore_window_position'] == true;
+    _restoreFullscreen = params['_restore_fullscreen'] == true;
+    _restoreMaximized = params['_restore_maximized'] == true;
     _display = display as int?;
     tryMoveToScreenAndSetFullscreen(screenRect);
     if (_bidPlaceholder) {
@@ -129,6 +136,7 @@ class _ConnectionTabPageState extends State<ConnectionTabPage> {
           isSharedPassword: params['isSharedPassword'],
           multiMode: params['multi_mode'] as String?,
           forceAbsoluteMouse: bidForceAbsoluteMouse,
+          bidWindow: _bidWindow,
         ),
       ));
       _update_remote_count();
@@ -147,7 +155,7 @@ class _ConnectionTabPageState extends State<ConnectionTabPage> {
   void initState() {
     super.initState();
 
-    if (!_isScreenRectSet) {
+    if (!_isScreenRectSet && !_skipRestoreWindowPosition) {
       Future.delayed(Duration.zero, () {
         restoreWindowPosition(
           WindowType.RemoteDesktop,
@@ -157,6 +165,15 @@ class _ConnectionTabPageState extends State<ConnectionTabPage> {
               : tabController.state.value.tabs[0].key,
           display: _display,
         );
+      });
+    } else if (_skipRestoreWindowPosition) {
+      // 保留原有全屏/最大化恢复语义，但不再二次 setFrame 造成闪跳。
+      Future.delayed(const Duration(milliseconds: 300), () {
+        if (_restoreFullscreen) {
+          stateGlobal.setFullscreen(true);
+        } else if (_restoreMaximized) {
+          WindowController.fromWindowId(windowId()).maximize();
+        }
       });
     }
   }
@@ -516,6 +533,7 @@ class _ConnectionTabPageState extends State<ConnectionTabPage> {
           forceRelay: args['forceRelay'],
           isSharedPassword: args['isSharedPassword'],
           multiMode: widget.params['multi_mode'] as String?,
+          bidWindow: _bidWindow,
         ),
       ));
     } else if (call.method == kWindowDisableGrabKeyboard) {

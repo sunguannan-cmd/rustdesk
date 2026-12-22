@@ -151,12 +151,47 @@ class RustDeskMultiWindowManager {
     List<int> windows,
     bool withScreenRect,
   ) async {
-    final windowController = await DesktopMultiWindow.createWindow(msg);
-    if (isWindows) {
-      windowController.setInitBackgroundColor(Colors.black);
+    // uistyle 2026-12-23: macOS 插件已补 setInitBackgroundColor，三端统一先铺黑底。
+    Map<String, dynamic>? launchParams;
+    if (isMacOS && !withScreenRect) {
+      try {
+        launchParams = jsonDecode(msg) as Map<String, dynamic>;
+      } catch (_) {}
+      if (launchParams != null) {
+        // 招标模式已算好每格矩形；普通远控在开窗前一次算好恢复位置，
+        // 让原生窗口直接以最终尺寸出现，不再 480x270 白底 -> 动画放大。
+        final provided = launchParams['_init_frame'];
+        InitialWindowFrame? frame;
+        if (provided is Map<String, dynamic>) {
+          frame = InitialWindowFrame(Rect.fromLTWH(
+            (provided['l'] as num?)?.toDouble() ?? 0,
+            (provided['t'] as num?)?.toDouble() ?? 0,
+            (provided['w'] as num?)?.toDouble() ?? 0,
+            (provided['h'] as num?)?.toDouble() ?? 0,
+          ));
+        } else {
+          // 窗口 ID 在 createWindow 之后才知道，这里按 0 计算以避免额外层叠偏移；
+          // 招标模式由调用方直接透传 _init_frame，不依赖此分支。
+          frame = await computeInitialSubWindowFrame(type, 0, remoteId, null);
+        }
+        if (frame != null && frame.frame.width > 0 && frame.frame.height > 0) {
+          launchParams['_init_frame'] = {
+            'l': frame.frame.left,
+            't': frame.frame.top,
+            'w': frame.frame.width,
+            'h': frame.frame.height,
+          };
+          launchParams['_skip_restore_window_position'] = true;
+          launchParams['_restore_fullscreen'] = frame.fullscreen;
+          launchParams['_restore_maximized'] = frame.maximized;
+        }
+      }
     }
+    final launchMsg = launchParams != null ? jsonEncode(launchParams) : msg;
+    final windowController = await DesktopMultiWindow.createWindow(launchMsg);
+    windowController.setInitBackgroundColor(Colors.black);
     final windowId = windowController.windowId;
-    if (!withScreenRect) {
+    if (!withScreenRect && !(launchParams?['_init_frame'] != null)) {
       windowController
         ..setFrame(const Offset(0, 0) &
             Size(1280 + windowId * 20, 720 + windowId * 20))

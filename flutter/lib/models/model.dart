@@ -1236,6 +1236,7 @@ class FfiModel with ChangeNotifier {
           ),
           onCancel: onClose),
       tag: '$sessionId-waiting-for-image',
+      transparentMask: true,
     );
     waitForImageDialogShow.value = true;
     waitForImageTimer = Timer(Duration(milliseconds: 1500), () {
@@ -4490,7 +4491,8 @@ class FFI {
       ffiModel.waitForFirstImage.value = false;
       ffiModel.cancelPendingRestoreTimer();
       ffiModel.resetRestartReconnectState();
-      dialogManager.dismissAll();
+      // uistyle: 只移除等待提示，不再 dismissAll() 全量重建弹层，避免首帧闪一下。
+      clearWaitingForImage(dialogManager, sessionId);
       try {
         await canvasModel.updateViewStyle();
         await canvasModel.updateScrollStyle();

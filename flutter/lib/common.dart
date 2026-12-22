@@ -808,7 +808,9 @@ class OverlayDialogManager {
       bool backDismiss = false,
       String? tag,
       bool useAnimation = true,
-      bool forceGlobal = false}) {
+      bool forceGlobal = false,
+      // uistyle: 连接等待等轻量过渡不需要整窗压暗遮罩，避免首帧到达时「闪一下」。
+      bool transparentMask = false}) {
     final overlayState =
         forceGlobal ? globalKey.currentState?.overlay : _overlayKeyState.state;
 
@@ -848,9 +850,11 @@ class OverlayDialogManager {
             innerClicked = false;
           },
           child: Container(
-              color: Theme.of(context).brightness == Brightness.light
-                  ? Colors.black12
-                  : Colors.black45,
+              color: transparentMask
+                  ? Colors.transparent
+                  : (Theme.of(context).brightness == Brightness.light
+                      ? Colors.black12
+                      : Colors.black45),
               child: StatefulBuilder(builder: (context, setState) {
                 return Listener(
                   onPointerUp: (_) => innerClicked = true,
@@ -2000,6 +2004,93 @@ Future<Offset?> _adjustRestoreMainWindowOffset(
     return null;
   } else {
     return Offset(left, top);
+  }
+}
+
+/// uistyle 2026-12-23: 在 macOS 创建子窗口之前算好最终 frame，
+/// 让原生窗口直接以目标尺寸/位置出现，不再经过 480x270 白底再放大。
+class InitialWindowFrame {
+  final Rect frame; // top-left 坐标系，与 desktop_multi_window 的 setFrame 一致
+  final bool fullscreen;
+  final bool maximized;
+
+  const InitialWindowFrame(this.frame,
+      {this.fullscreen = false, this.maximized = false});
+}
+
+Future<InitialWindowFrame?> computeInitialSubWindowFrame(
+    WindowType type, int windowId, String? peerId, int? display) async {
+  try {
+    Rect? centered(Rect? area) {
+      final visible = area ??
+          Rect.fromLTWH(0, 0, kDesktopMaxDisplaySize.toDouble(),
+              kDesktopMaxDisplaySize.toDouble());
+      var w = 1280 + windowId * 20.0;
+      var h = 720 + windowId * 20.0;
+      if (w > visible.width) w = visible.width;
+      if (h > visible.height) h = visible.height;
+      return Rect.fromLTWH(
+        visible.left + (visible.width - w) / 2,
+        visible.top + (visible.height - h) / 2,
+        w,
+        h,
+      );
+    }
+
+    Rect? visibleArea;
+    try {
+      final screen = (await window_size.getWindowInfo()).screen;
+      if (screen != null) visibleArea = screen.visibleFrame;
+    } catch (_) {}
+
+    if (bind
+        .mainGetEnv(key: "DISABLE_RUSTDESK_RESTORE_WINDOW_POSITION")
+        .isNotEmpty) {
+      return InitialWindowFrame(centered(visibleArea)!);
+    }
+
+    String? pos;
+    if ((type == WindowType.RemoteDesktop || type == WindowType.ViewCamera) &&
+        peerId != null) {
+      final peerPos = bind.mainGetPeerFlutterOptionSync(
+          id: peerId, k: windowFramePrefix + type.name);
+      if (peerPos.isNotEmpty) pos = peerPos;
+    }
+    pos ??= bind.getLocalFlutterOption(k: windowFramePrefix + type.name);
+    final lpos = LastWindowPosition.loadFromString(pos);
+    if (lpos == null) {
+      return InitialWindowFrame(centered(visibleArea)!);
+    }
+
+    if (type == WindowType.RemoteDesktop || type == WindowType.ViewCamera) {
+      if (lpos.offsetWidth != null) {
+        lpos.offsetWidth = lpos.offsetWidth! + windowId * kNewWindowOffset;
+      }
+      if (lpos.offsetHeight != null) {
+        lpos.offsetHeight = lpos.offsetHeight! + windowId * kNewWindowOffset;
+      }
+      if (display != null) {
+        if (lpos.offsetWidth != null) {
+          lpos.offsetWidth = lpos.offsetWidth! + display * kNewWindowOffset;
+        }
+        if (lpos.offsetHeight != null) {
+          lpos.offsetHeight = lpos.offsetHeight! + display * kNewWindowOffset;
+        }
+      }
+    }
+
+    final size = await _adjustRestoreMainWindowSize(lpos.width, lpos.height);
+    final offset = await _adjustRestoreMainWindowOffset(
+        lpos.offsetWidth, lpos.offsetHeight, size.width, size.height);
+    final frame = offset == null
+        ? centered(visibleArea)!
+        : Rect.fromLTWH(offset.dx, offset.dy, size.width, size.height);
+    return InitialWindowFrame(frame,
+        fullscreen: lpos.isFullscreen == true,
+        maximized: lpos.isMaximized == true);
+  } catch (e) {
+    debugPrint('computeInitialSubWindowFrame failed: $e');
+    return null;
   }
 }
 
