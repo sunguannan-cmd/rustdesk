@@ -21,8 +21,8 @@ import 'uu_bid_config.dart';
 /// 招标服务地址。与 uistyle_server.dart 的 kUUIdServer 同一台机器。
 /// 走 nginx 9443 的 /bid/ 反代（云安全组只放行了 21114/8080/9443/9444，
 /// bid_dispatch 的 8451 直连端口在公网不可达）。9443 用自签证书，见 _newClient。
-const String kBidServiceBase = 'https://62.234.50.173:9443/bid';
-const String kBidServiceHost = '62.234.50.173';
+const String kBidServiceBase = 'https://124.220.151.151:9443/bid';
+const String kBidServiceHost = '124.220.151.151';
 
 /// 仅对自建招标服务器放宽自签证书校验，不全局关闭 TLS 校验。
 HttpClient _newClient() {

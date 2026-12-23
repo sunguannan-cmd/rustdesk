@@ -1,5 +1,5 @@
 name: Flutter Nightly Build
-# build-trigger: 2026-12-23 05:40 (UU全屏唯一圆形浮动球 + macOS子窗口黑底/无动画/初始frame消闪 + 连接等待透明遮罩 + 中继保持不做)
+# build-trigger: 2026-12-23 17:17 (服务器迁移到 124.220.151.151: 客户端默认地址/招标服务地址切换 + 旧机配置自动迁移 + 清理残留中继)
 
 on:
   schedule:

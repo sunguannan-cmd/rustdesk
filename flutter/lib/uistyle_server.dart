@@ -4,28 +4,35 @@ import 'package:flutter_hbb/models/platform_model.dart';
 /// 内置服务端地址（自建 RustDesk 服务）。
 ///
 /// 一台服务器上同时跑两件事 —— 只做握手，不做中转：
-///   - hbbs（ID 服务器）62.234.50.173:21116 —— 设备互相找到对方、交换地址
-///   - rustdesk-api（账号中心）http://62.234.50.173:21114 —— 登录、账号、设备清单
+///   - hbbs（ID 服务器）124.220.151.151:21116 —— 设备互相找到对方、交换地址
+///   - rustdesk-api（账号中心）http://124.220.151.151:21114 —— 登录、账号、设备清单
 ///   - key —— 这台 hbbs 的公钥，客户端用它验证「对面确实是自家服务器」，不是身份凭据
 ///
 /// **中继（hbbr:21117）按产品要求已撤下**：画面只在两端之间直连（P2P）传输，
 /// 服务器不转发任何画面数据。打不通直连就是连不上，不做中转兜底 ——
 /// 这是刻意的取舍，不是故障。服务端 hbbr 已 stop + disable，见手册 §11。
 ///
-/// 这些都是「出厂设置」：只在配置项为空时写入一次，之后用户在
-/// 设置→网络 里改成别的一样生效，不会被这里覆盖。
-/// 换服务器不必重新打包 —— 登录页的「服务器配置」里导入新配置即可。
-const kUUIdServer = '62.234.50.173';
-const kUUApiServer = 'http://62.234.50.173:21114';
+/// 这些都是「出厂设置」：配置项为空时写入，或仍是已退役旧机地址时自动切到新机；
+/// 之后用户在设置→网络 里改成别的一样生效，不会被这里覆盖。
+const kUUIdServer = '124.220.151.151';
+const kUUApiServer = 'http://124.220.151.151:21114';
 // hbbs 的非对称公钥（base64 编码的 32 字节 Ed25519 公钥）。
 // 2026-12-18 起服务端 hbbs 以对应私钥启动（-k <secret>），登录账号的连接会先和 hbbs
 // 做密钥交换再发 token；公钥不对会报 "invalid public key from rendezvous server" 或
 // "Failed to secure tcp: deadline has elapsed"。不要改回口令串。
 const kUUServerKey = 'Qz7mYl3s0YHYYCJazcG86VmgE6Sym6fu7yiQkEztotc=';
 
-/// 早期版本默认写入过的中继地址。现在中继已撤，启动时要把这个残留值清掉，
-/// 否则客户端还会拿着它去连一个已经关掉的服务。用户手填的其他地址不动。
-const _kLegacyRelayServer = '62.234.50.173';
+/// 早期版本默认写入过的服务器地址（2026-12-23 迁移到新机 124.220.151.151）。
+/// 老客户端本地配置里仍是这个地址时，启动后自动切到新机；用户手填的其他地址不动。
+const _kLegacyServers = ['62.234.50.173'];
+
+/// 判断配置值（可能带协议、端口、路径）的主机是否属于旧服务器。
+bool _isLegacyServer(String value) {
+  var v = value.trim();
+  v = v.replaceFirst(RegExp(r'^[a-zA-Z]+://'), '');
+  final host = v.split(RegExp(r'[:/]')).first.trim();
+  return _kLegacyServers.contains(host);
+}
 
 /// 给界面显示用的一句话地址（去掉协议前缀，避免一行太长）。
 String uuHostLabel(String api) =>
@@ -41,10 +48,12 @@ bool _blank(String? v) => (v ?? '').trim().isEmpty;
 /// 必须在任何一次登录 / 地址簿同步之前调用（见 main.dart 的 initEnv），
 /// 否则第一次登录会因为 api-server 还是空值直接失败。
 Future<void> ensureUUDefaults() async {
-  if (_blank(await bind.mainGetApiServer())) {
+  final api = (await bind.mainGetApiServer()).trim();
+  if (api.isEmpty || _isLegacyServer(api)) {
     await bind.mainSetOption(key: 'api-server', value: kUUApiServer);
   }
-  if (_blank(bind.mainGetOptionSync(key: 'custom-rendezvous-server'))) {
+  final idServer = bind.mainGetOptionSync(key: 'custom-rendezvous-server').trim();
+  if (idServer.isEmpty || _isLegacyServer(idServer)) {
     await bind.mainSetOption(key: 'custom-rendezvous-server', value: kUUIdServer);
   }
   if (_blank(bind.mainGetOptionSync(key: 'key'))) {
@@ -53,9 +62,10 @@ Future<void> ensureUUDefaults() async {
   // 中继已撤：清掉早期版本写入的默认中继地址，让客户端不去连一个关闭的端口。
   // 注意旧版本实际写进配置的是带端口的 `62.234.50.173:21117`，
   // 只写主机名的写法也见过 —— 两种都要认，否则清不掉（2026-12-14 实测踩到）。
+  // 迁移后新旧两台机器的地址都清，避免残留指向已撤下的中继。
   final relay = bind.mainGetOptionSync(key: 'relay-server').trim();
   if (relay.isNotEmpty &&
-      relay.split(':').first.trim() == _kLegacyRelayServer) {
+      (_isLegacyServer(relay) || relay.split(':').first.trim() == kUUIdServer)) {
     await bind.mainSetOption(key: 'relay-server', value: '');
   }
 }
