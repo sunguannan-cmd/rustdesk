@@ -234,8 +234,9 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                           Tooltip(
                             message: '在新窗口打开',
                             child: InkResponse(
-                              onTap: () =>
-                                  rustDeskWinManager.newRemoteDesktop(peer.id),
+                              onTap: () => rustDeskWinManager.newRemoteDesktop(
+                                  peer.id,
+                                  password: bidFixedPasswordForPeer(peer.id)),
                               radius: 13,
                               child: Padding(
                                 padding: const EdgeInsets.all(3),

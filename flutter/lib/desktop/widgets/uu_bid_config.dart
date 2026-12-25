@@ -21,6 +21,10 @@ import 'package:flutter_hbb/models/platform_model.dart';
 /// 若后续改为服务端下发，只需把这里换成读取服务端配置，其余逻辑不用动。
 const String kBidFixedPassword = 'kXsxokyYa5gOAOpKnmDS515w0nTKn3GV';
 
+/// verification-method 的「只用永久密码」取值（与 models/server_model.dart 中
+/// kUsePermanentPassword 一致；这里不引入该模型文件，避免与 common.dart 形成循环导入）。
+const String _kUsePermanentPassword = 'use-permanent-password';
+
 /// 投标机专用账号（安装包预置，服务端 apimain 已建号）。
 /// 设为投标机时自动登录换取 access_token 并向服务端自注册，操作员不接触账号密码。
 const String kBidMachineAccount = 'bid_machine';
@@ -101,8 +105,14 @@ Future<void> bidSetMachineMode(bool on) async {
       key: kBidMachineModeKey, value: on ? 'Y' : 'N');
 
   if (on) {
-    // 投标机：写固定永久密码 + 只放行主控 ID（现有能力，零服务端改动）。
+    // 投标机：写固定永久密码 + 只放行主控 ID + 只认密码（无人值守，不弹「允许/拒绝」确认窗）。
     await bind.mainSetPermanentPasswordWithResult(password: kBidFixedPassword);
+    // 2026-12-25：默认不写 approve-mode 时 Rust 侧按 Both 处理——密码不对/没带密码会退化成
+    // 「等到本机点击允许」并弹出连接管理窗口（实测 iMac 上就是要人工点一次允许）。
+    // 投标机必须纯密码验证：这里钉死 approve-mode=password，并只用永久密码。
+    await bind.mainSetOption(key: kOptionApproveMode, value: 'password');
+    await bind.mainSetOption(
+        key: kOptionVerificationMethod, value: _kUsePermanentPassword);
     // 优先用构建时预置的主控 ID；没预置才用界面上人工填的。
     final controllerId = bidEffectiveControllerId();
     if (controllerId.isNotEmpty) {
@@ -138,4 +148,20 @@ String bidMachineAlias() =>
 Future<void> bidSaveMachineIdentity({required int slot, required String alias}) async {
   await bind.mainSetLocalOption(key: kBidMachineSlotKey, value: '$slot');
   await bind.mainSetLocalOption(key: kBidMachineAliasKey, value: alias.trim());
+}
+
+/// 主控端连接 [id] 时应自动带出的密码：
+/// 只要这台设备是已知的投标机（服务端/本地缓存的四格里出现过），就带上预置固定密码，
+/// 主控端无需人工输入，投标机端也无需点击确认（配合 approve-mode=password）。
+/// 不是投标机则返回 null，走 RustDesk 原本的流程。
+String? bidFixedPasswordForPeer(String id) {
+  try {
+    final target = id.replaceAll(' ', '').trim();
+    if (target.isEmpty) return null;
+    final hit = bidLoadMachines()
+        .any((m) => m.id.replaceAll(' ', '').trim() == target);
+    return hit ? kBidFixedPassword : null;
+  } catch (_) {
+    return null;
+  }
 }

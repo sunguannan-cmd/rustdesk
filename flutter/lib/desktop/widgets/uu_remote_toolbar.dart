@@ -288,6 +288,9 @@ class _UUFloatingBallState extends State<UUFloatingBall> {
   OverlayEntry? _overlay;
   double _right = _kRight;
   bool _hover = false;
+  // 2026-12-25：控制中心展开二级菜单时整体向左加宽（原来外层卡片写死 300，
+  // 二级卡片被挤在 300 里溢出，导致一级菜单点不到/别处选不了）。
+  double _panelWidth = 302;
 
   @override
   void dispose() {
@@ -312,12 +315,16 @@ class _UUFloatingBallState extends State<UUFloatingBall> {
     if (ro is! RenderBox) return;
     final rect = ro.localToGlobal(Offset.zero) & ro.size;
     final overlay = Overlay.of(context);
+    _panelWidth = 302;
     final entry = OverlayEntry(builder: (oc) {
       final media = MediaQuery.of(oc).size;
       final top = rect.bottom + 8;
       final maxHeight =
           (media.height - top - 16).clamp(160.0, 720.0).toDouble();
-      final right = (media.width - rect.right).clamp(12.0, media.width - 316);
+      final panelWidth = _panelWidth;
+      final maxRight = media.width - panelWidth - 12;
+      final right = (media.width - rect.right)
+          .clamp(12.0, maxRight < 12.0 ? 12.0 : maxRight);
       return Stack(
         children: [
           Positioned.fill(
@@ -332,7 +339,7 @@ class _UUFloatingBallState extends State<UUFloatingBall> {
             top: top,
             right: right,
             child: _PanelCard(
-              width: 300,
+              width: panelWidth,
               maxHeight: maxHeight + 46,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -346,6 +353,11 @@ class _UUFloatingBallState extends State<UUFloatingBall> {
                     onClose: widget.onClose,
                     closePanel: _closePanel,
                     maxHeight: maxHeight,
+                    onWidthChanged: (w) {
+                      if ((w - _panelWidth).abs() <= 0.5) return;
+                      _panelWidth = w;
+                      _overlay?.markNeedsBuild();
+                    },
                   ),
                   const _UUDivider(),
                   InkWell(
@@ -1204,6 +1216,7 @@ class _UUControlCenterPanel extends StatefulWidget {
   final VoidCallback onClose;
   final VoidCallback closePanel;
   final double maxHeight;
+  final ValueChanged<double>? onWidthChanged;
 
   const _UUControlCenterPanel({
     Key? key,
@@ -1214,6 +1227,7 @@ class _UUControlCenterPanel extends StatefulWidget {
     required this.onClose,
     required this.closePanel,
     required this.maxHeight,
+    this.onWidthChanged,
   }) : super(key: key);
 
   @override
@@ -1230,6 +1244,24 @@ class _UUControlCenterPanelState extends State<_UUControlCenterPanel> {
   void dispose() {
     _leaveTimer?.cancel();
     super.dispose();
+  }
+
+  static const double _kMainCardWidth = 286;
+
+  /// 控制中心外层面板宽度：收起时只放一级菜单，展开后为「二级 + 间距 + 一级」再加
+  /// 外层面板左右 padding 16（_PanelCard 的 SingleChildScrollView padding）。
+  double _panelWidthFor(int activeIndex) {
+    if (activeIndex < 0) return _kMainCardWidth + 16;
+    final entries = _entries(context);
+    if (activeIndex >= entries.length) return _kMainCardWidth + 16;
+    return entries[activeIndex].subWidth + 8 + _kMainCardWidth + 16;
+  }
+
+  void _setActive(int index) {
+    final next = _hover == index ? -1 : index;
+    if (next == _hover) return;
+    setState(() => _hover = next);
+    widget.onWidthChanged?.call(_panelWidthFor(next));
   }
 
   void _onMenuEnter() {
@@ -1371,20 +1403,16 @@ class _UUControlCenterPanelState extends State<_UUControlCenterPanel> {
               title: titles[i],
               icon: entries[i].icon,
               active: _hover == i,
-              // 2026-12-21：悬停即自动展开二级菜单；点击不再反向收起（鼠标就在项上）。
-              onHover: () {
-                if (_hover != i) setState(() => _hover = i);
-              },
-              onTap: () {
-                if (_hover != i) setState(() => _hover = i);
-              },
+              // 2026-12-25：不再悬停自动展开二级菜单。鼠标从浮动球下滑经过各项时
+              // 会沿路一连串弹出/切换二级卡片，导致想点的项被遮挡、别处选不了；
+              // 改为单击才展开（再点一次收起），悬停只做高亮。
+              onTap: () => _setActive(i),
             ),
             if (i == 0) ...[
               _UURow(
                 title: '切换下一个屏幕',
                 icon: Icons.swap_horiz,
                 enabled: canSwitchDisplay,
-                onHover: () => setState(() => _hover = -1),
                 onTap: () {
                   widget.closePanel();
                   widget.ffi.shortcutModel
@@ -1398,7 +1426,6 @@ class _UUControlCenterPanelState extends State<_UUControlCenterPanel> {
           _UURow(
             title: '进入全屏幕',
             icon: Icons.fullscreen,
-            onHover: () => setState(() => _hover = -1),
             onTap: () {
               widget.closePanel();
               widget.setFullscreen(!stateGlobal.fullscreen.isTrue);
@@ -1409,7 +1436,6 @@ class _UUControlCenterPanelState extends State<_UUControlCenterPanel> {
             title: '退出远控',
             icon: Icons.logout,
             danger: true,
-            onHover: () => setState(() => _hover = -1),
             onTap: () {
               widget.closePanel();
               widget.onClose();
@@ -1433,19 +1459,12 @@ class _UUControlCenterPanelState extends State<_UUControlCenterPanel> {
               mainCard,
             ],
           );
-    // 2026-12-21：整体包一层 MouseRegion —— 鼠标离开一级菜单+二级菜单区域即关闭
-    // 控制中心；四周留 8pt 透明冗余并用 260ms 延迟兜底，下滑/擦边/切子菜单不误关。
-    // Padding(8) 会把内容推向右下，再用 Transform 平移 (-8 反向) 保持原视觉位置。
-    return Transform.translate(
-      offset: const Offset(8, -8),
-      child: MouseRegion(
-        onEnter: (_) => _onMenuEnter(),
-        onExit: (_) => _onMenuExit(),
-        child: Padding(
-          padding: const EdgeInsets.all(8),
-          child: body,
-        ),
-      ),
+    // 整体包一层 MouseRegion —— 鼠标离开一级菜单+二级菜单区域即关闭控制中心；
+    // 260ms 延迟兜底，擦边/从一级移到二级不误关。外层宽度由 onWidthChanged 动态给。
+    return MouseRegion(
+      onEnter: (_) => _onMenuEnter(),
+      onExit: (_) => _onMenuExit(),
+      child: body,
     );
   }
 }

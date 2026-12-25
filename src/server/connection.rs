@@ -2506,6 +2506,12 @@ impl Connection<'_> {
     }
 
     fn try_start_cm(&mut self, peer_id: String, name: String, authorized: bool) {
+        // 2026-12-25：纯密码模式（approve-mode=password，含投标机与同账号体系）下，
+        // 被控端不启动连接管理窗口 —— 上一轮只跳过了密码错/空时的调用，但登录成功
+        // 分支仍会 try_start_cm，被控端右上角照样弹 CM 小窗。这里统一兜住所有调用点。
+        if password::approve_mode() == ApproveMode::Password {
+            return;
+        }
         self.send_to_cm(ipc::Data::Login {
             id: self.inner.id(),
             is_file_transfer: self.file_transfer.is_some(),
@@ -3223,7 +3229,14 @@ impl Connection<'_> {
                         return keep_alive;
                     }
                 }
-                self.try_start_cm(lr.my_id, lr.my_name, false);
+                if password::approve_mode() == ApproveMode::Password {
+                    // 纯密码模式下没带密码：直接回「需要密码」，不启动连接管理窗口，
+                    // 被控端不弹「允许/拒绝」确认窗（主控端会提示输入密码后在同一连接重试）。
+                    self.send_login_error(crate::client::LOGIN_MSG_PASSWORD_EMPTY)
+                        .await;
+                } else {
+                    self.try_start_cm(lr.my_id, lr.my_name, false);
+                }
             } else {
                 let (failure, res) = self.check_failure(0).await;
                 if !res {
@@ -3234,7 +3247,9 @@ impl Connection<'_> {
                     self.check_update_temporary_password(false);
                     self.send_login_error(crate::client::LOGIN_MSG_PASSWORD_WRONG)
                         .await;
-                    self.try_start_cm(lr.my_id, lr.my_name, false);
+                    if password::approve_mode() != ApproveMode::Password {
+                        self.try_start_cm(lr.my_id, lr.my_name, false);
+                    }
                 } else {
                     self.update_failure_with_scope(failure, true, 0, FailureScope::Default);
                     if !self.begin_trusted_device().await {

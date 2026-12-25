@@ -38,6 +38,7 @@ import 'desktop/pages/remote_page.dart' as desktop_remote;
 import 'desktop/pages/file_manager_page.dart' as desktop_file_manager;
 import 'desktop/pages/view_camera_page.dart' as desktop_view_camera;
 import 'package:flutter_hbb/desktop/widgets/remote_toolbar.dart';
+import 'package:flutter_hbb/desktop/widgets/uu_bid_config.dart';
 import 'models/model.dart';
 import 'models/platform_model.dart';
 
@@ -2082,12 +2083,21 @@ Future<InitialWindowFrame?> computeInitialSubWindowFrame(
     final size = await _adjustRestoreMainWindowSize(lpos.width, lpos.height);
     final offset = await _adjustRestoreMainWindowOffset(
         lpos.offsetWidth, lpos.offsetHeight, size.width, size.height);
-    final frame = offset == null
+    // 2026-12-25：连接后不再自动恢复上次的全屏状态。
+    // 实测上次全屏退出时 wm_RemoteDesktop 会留成接近/超出可用屏的尺寸 + isFullscreen=true，
+    // 下次连接就会直接又变全屏；现在一律窗口化进入（全屏由用户点「进入全屏幕」），
+    // 保存尺寸超过当前屏可用区时也回到默认居中大小。
+    final visibleWidth =
+        visibleArea?.width ?? kDesktopMaxDisplaySize.toDouble();
+    final visibleHeight =
+        visibleArea?.height ?? kDesktopMaxDisplaySize.toDouble();
+    final frame = (offset == null ||
+            size.width > visibleWidth ||
+            size.height > visibleHeight)
         ? centered(visibleArea)!
         : Rect.fromLTWH(offset.dx, offset.dy, size.width, size.height);
     return InitialWindowFrame(frame,
-        fullscreen: lpos.isFullscreen == true,
-        maximized: lpos.isMaximized == true);
+        fullscreen: false, maximized: lpos.isMaximized == true);
   } catch (e) {
     debugPrint('computeInitialSubWindowFrame failed: $e');
     return null;
@@ -2241,21 +2251,9 @@ Future<bool> restoreWindowPosition(WindowType type,
           await wc.setFrame(frame);
         }
       }
-      if (lpos.isFullscreen == true) {
-        if (!isMacOS) {
-          await restoreFrame();
-        }
-        // An duration is needed to avoid the window being restored after fullscreen.
-        Future.delayed(Duration(milliseconds: 300), () async {
-          if (kWindowId == windowId) {
-            stateGlobal.setFullscreen(true);
-          } else {
-            // If is not current window, we need to send a fullscreen message to `windowId`
-            DesktopMultiWindow.invokeMethod(
-                windowId, kWindowEventSetFullscreen, 'true');
-          }
-        });
-      } else if (lpos.isMaximized == true) {
+      // 2026-12-25：不再按保存的 isFullscreen 自动进全屏（上次全屏退出后下次连接
+      // 又直接全屏）；统一窗口化恢复位置与大小，全屏由用户主动进入。
+      if (lpos.isMaximized == true) {
         await restoreFrame();
         // An duration is needed to avoid the window being restored after maximized.
         Future.delayed(Duration(milliseconds: 300), () async {
@@ -2723,6 +2721,11 @@ connect(BuildContext context, String id,
   final oldId = id;
   id = await bind.mainHandleRelayId(id: id);
   forceRelay = id != oldId || forceRelay;
+  // 招标模式：主控端连接投标机时自动带上预置固定密码（免人工输入、免对方弹窗确认）。
+  if ((password == null || password.isEmpty) &&
+      loginMethod != 'request-approval') {
+    password = bidFixedPasswordForPeer(id);
+  }
   assert(!(isFileTransfer && isTcpTunneling && isRDP),
       "more than one connect type");
 

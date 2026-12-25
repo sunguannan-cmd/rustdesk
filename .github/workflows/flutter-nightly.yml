@@ -1,5 +1,5 @@
 name: Flutter Nightly Build
-# build-trigger: 2026-12-23 17:17 (服务器迁移到 124.220.151.151: 客户端默认地址/招标服务地址切换 + 旧机配置自动迁移 + 清理残留中继)
+# build-trigger: 2026-12-26 01:38 (修复 uu_bid_config 未定义常量 kUsePermanentPassword 导致 Analyze/打包失败)
 
 on:
   schedule:

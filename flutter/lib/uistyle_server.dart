@@ -68,6 +68,14 @@ Future<void> ensureUUDefaults() async {
       (_isLegacyServer(relay) || relay.split(':').first.trim() == kUUIdServer)) {
     await bind.mainSetOption(key: 'relay-server', value: '');
   }
+  // 2026-12-25：默认「连接确认方式」只认密码。
+  // 不写 approve-mode 时 Rust 侧按 Both 处理：密码没带/不对会退化为「等本机点击允许」，
+  // 并在被控端右上角弹出连接窗口（实测同账号两台机器互连时仍要人工点一次允许）。
+  // FlowHub 是同一账号体系、无人值守的工具，不需要也不应该出现这个确认弹窗；
+  // 已有值（用户/旧配置设过 click 等）不覆盖，只补空值。
+  if (_blank(bind.mainGetOptionSync(key: 'approve-mode'))) {
+    await bind.mainSetOption(key: 'approve-mode', value: 'password');
+  }
 }
 
 /// 界面语言固定为简体中文（用户 2026-12-14 拍板：设置里不再给语言选项）。
